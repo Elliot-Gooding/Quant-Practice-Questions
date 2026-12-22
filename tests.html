@@ -37,10 +37,12 @@
 <script src="questions/questions-flow-sequences.js"></script>
 <script src="questions/questions-quant-oa.js"></script>
 <script src="questions/questions-wincent.js"></script>
+<script src="questions/questions-five-rings.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
 <script src="view-practice.js"></script>
 <script src="view-interview.js"></script>
+<script src="view-typed.js"></script>
 <script src="view-test.js"></script>
 <script src="view-stats.js"></script>
 <script src="view-bank.js"></script>
@@ -912,7 +914,7 @@ function interviewTests() {
       QBank.all().filter(q => Array.isArray(q.hints)).every(q => q.hint === q.hints[0]), true);
     check("the interview format draws exactly the opening problems", QBank.eligible(F).length, 60);
     check("no interview question can be drawn into a multiple-choice paper",
-      QFormats.all().filter(f => !f.interview && !f.generator)
+      QFormats.all().filter(f => !f.interview && !f.typed && !f.generator)
         .every(f => QBank.eligible(f).every(q => !q.hints && !q.interview && !q.shortAnswer)), true);
 
     /* -- the validator's rules for them -- */
@@ -1081,6 +1083,116 @@ function interviewTests() {
   }
 }
 
+/* ==========================================================================
+   TYPED ANSWERS
+   ========================================================================== */
+
+function typedTests() {
+  section("typed answers");
+  const $ = s => document.querySelector(s);
+  const near = (value, unit) => ({ id: "x", numeric: { value, unit } });
+  const mark = (q, text) => QBank.markTyped(q, QBank.parseTyped(text));
+
+  check("numbers are read however they are written",
+    ["12.5", " -3 ", "2,600,000", "3.2e7", "5/36", "12%", ".5", "\u22124"].map(QBank.parseTyped),
+    [12.5, -3, 2600000, 32000000, 5 / 36, 0.12, 0.5, -4]);
+  check("anything else is not a number",
+    ["", "abc", "1/0", "1.2.3", "e5", "5/", "2^10"].map(QBank.parseTyped),
+    [null, null, null, null, null, null, null]);
+  check("an estimate counts within one step either side",
+    ["64", "65", "63.6", "63.4", "66"].map(t => mark(near(64.483, 1), t)), [true, true, true, false, false]);
+  check("a whole-number answer has to be exact",
+    ["44", "43", "45"].map(t => mark(near(44, 1), t)), [true, false, false]);
+  check("exactly one step out is wrong, on both sides",
+    ["0.2", "0.4", "0.3"].map(t => mark(near(0.3, 0.1), t)), [false, false, true]);
+
+  const fmt = QFormats.get("five-rings-oa");
+  check("the paper has seventeen questions of a minute each",
+    [fmt.questionCount, fmt.typed.secondsPerQuestion, fmt.timeLimitSec], [17, 60, 1020]);
+  check("the bank holds whole papers in the right mix",
+    Object.keys(fmt.categoryWeights).every(c =>
+      QBank.eligible(fmt).filter(q => q.category === c).length >= 10 * fmt.categoryWeights[c]), true);
+  check("typed questions stay out of the multiple-choice papers",
+    QBank.eligible(QFormats.get("maven-oa")).some(q => q.numeric), false);
+  check("a typed question that shows a wrong answer is an error",
+    QValidate.validate({ formats: [], questions: [{ id: "t", category: "c", question: "q", hint: "h", solution: "s",
+      difficulty: 1, time: 60, numeric: { value: 64.5, unit: 1 }, shortAnswer: "68" }] })
+      .issues.map(i => i.severity + ":" + i.field), ["error:shortAnswer"]);
+
+  const realConfirm = window.confirm;
+  window.confirm = () => true;
+  try {
+    QStore.reset();
+    QApp.go("test", { force: true });
+    $('[data-start="five-rings-oa"]').click();
+    const run = () => QTyped.state().run;
+    const q = () => QBank.get(run().items[run().cursor].qid);
+    const type = text => { $("#typed-answer").value = text; };
+    const send = () => $("#typed-form").dispatchEvent(new Event("submit", { cancelable: true }));
+    const expire = ms => { run().openedAt -= ms; QTyped.tick(); };
+
+    const mix = {};
+    run().items.forEach(i => { const c = QBank.get(i.qid).category; mix[c] = (mix[c] || 0) + 1; });
+    check("the paper follows the mix", Object.keys(fmt.categoryWeights).map(c => mix[c]),
+      Object.values(fmt.categoryWeights));
+
+    send();
+    check("an empty box is not saved", [run().cursor, /Type a number/.test($("#typed-message").textContent)], [0, true]);
+    type("about ten"); send();
+    check("words are not saved", [run().cursor, /does not read/.test($("#typed-message").textContent)], [0, true]);
+
+    type(String(q().numeric.value)); send();
+    check("saving a number moves on", run().cursor, 1);
+    check("the clock starts again", QTyped.state().run.openedAt >= run().startedAt && $("#countdown").textContent, "1:00");
+
+    type(String(q().numeric.value + 5 * q().numeric.unit)); send();
+    $("#typed-skip").click();
+    check("skipping moves on", run().cursor, 3);
+
+    type(String(q().numeric.value)); expire(60000);
+    check("an unsaved answer is lost when the minute is up",
+      [run().cursor, run().items[3].value, run().items[3].lost !== null], [4, null, true]);
+    check("the box is empty for the next question", $("#typed-answer").value, "");
+
+    expire(150000);
+    check("a page left alone loses a question a minute", run().cursor, 6);
+    check("and the time left carries on from there",
+      ["0:29", "0:30"].includes($("#countdown").textContent), true);
+
+    $("#typed-end").click();
+    const t = QStore.tests().slice(-1)[0];
+    check("the score is stored", [t.formatId, t.score, t.max, t.counts], ["five-rings-oa", 1, 17, { correct: 1, wrong: 1, skipped: 15 }]);
+    check("the results own up to the lost answer",
+      /1 answer was typed but not saved in time, and 1 would have been right/.test($("#view").textContent.replace(/\s+/g, " ")), true);
+    check("questions never reached stay fresh", QStore.attemptedIds().size, 7);
+
+    QApp.go("stats", { force: true });
+    check("the paper has a panel on the Stats tab", !!$('[data-paper="five-rings-oa"]'), true);
+    QApp.go("test", { force: true });
+    check("coming back shows the results again", !!$("#typed-again"), true);
+    $("#typed-again").click();
+    check("and hands the tab back", !!$('[data-start="five-rings-oa"]'), true);
+
+    // Practice: one question at a time, marked on the spot.
+    QStore.reset();
+    QStore.setPref("mode", "sequential"); QStore.setPref("category", "geometry");
+    QApp.go("practice", { force: true });
+    check("practice offers a box", $("#typed-form").hidden, false);
+    const first = QBank.filter({ category: "geometry" })[0];
+    type(String(first.numeric.value)); send();
+    check("practice marks it", [$("#typed-message").className, $("#solution").classList.contains("open"), $("#selfgrade").hidden],
+      ["good", true, true]);
+    check("and records it", QStore.attemptedIds().has(first.id), true);
+    QStore.setPref("category", "selftest");
+    QApp.go("bank", { force: true });
+    QApp.go("practice", { force: true });
+    check("the box goes away for other questions", $("#typed-form").hidden, true);
+  } finally {
+    window.confirm = realConfirm;
+    QStore.reset();
+  }
+}
+
 function formatCheckTests() {
   section("format checks");
   check("malformed format fields are refused", (() => {
@@ -1092,6 +1204,8 @@ function formatCheckTests() {
     QFormats.add([{ id: "bad-3", name: "x", timeLimitSec: 60, interview: { blocks: [] } }]);
     QFormats.add([{ id: "bad-4", name: "x", timeLimitSec: 60, interview: { blocks: [{ level: 4, minutes: 5 }] } }]);
     QFormats.add([{ id: "bad-5", name: "x", interview: { blocks: [{ level: 1, minutes: 5 }] } }]);
+    QFormats.add([{ id: "bad-7", name: "x", questionCount: 2, timeLimitSec: 60, typed: { secondsPerQuestion: 60 },
+      marking: { correct: 1, incorrect: 0, skipped: 0 } }]);
     QFormats.add([{ id: "bad-6", name: "x", timeLimitSec: 60, interview: { blocks: [{ level: 1 }] } }]);
     return QFormats.all().length - before;
   })(), 0);
@@ -1105,6 +1219,7 @@ window.addEventListener("load", () => {
     testViewTests();
     sprintTests();
     interviewTests();
+    typedTests();
     drawTests();
     generatorTests();
     dashboardTests();

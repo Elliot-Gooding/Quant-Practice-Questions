@@ -10,7 +10,8 @@
      review      only questions whose last attempt was wrong, was skipped, or
                  went over the target time
 
-   Multiple-choice questions are answered inline and graded on the spot.
+   Multiple-choice questions, and questions that take a typed number, are
+   answered inline and graded on the spot.
    Free-response questions are self-graded when you reveal the solution:
    nothing else can know whether you got it.
 
@@ -62,6 +63,12 @@ QApp.register((function () {
       <div class="panel">
         <div id="question"></div>
         <ul class="options" id="options" hidden></ul>
+        <form id="typed-form" autocomplete="off" hidden>
+          <input id="typed-answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+            aria-label="Your answer" placeholder="your answer">
+          <button type="submit" id="typed-check">Check</button>
+          <p id="typed-message" role="status"></p>
+        </form>
 
         <section id="hint" class="reveal">
           <div class="label">Hint</div>
@@ -85,6 +92,7 @@ QApp.register((function () {
 
     el = {};
     for (const id of ["mode", "category", "difficulty", "tag", "question", "options",
+                      "typed-form", "typed-answer", "typed-check", "typed-message",
                       "hint", "solution", "selfgrade", "prev-btn", "hint-btn",
                       "solution-btn", "next-btn"])
       el[id] = root.querySelector("#" + id);
@@ -108,6 +116,7 @@ QApp.register((function () {
         restart();
       });
 
+    el["typed-form"].addEventListener("submit", e => { e.preventDefault(); answerTyped(); });
     el["next-btn"].addEventListener("click", next);
     el["prev-btn"].addEventListener("click", prev);
     el["hint-btn"].addEventListener("click", showHint);
@@ -272,6 +281,7 @@ QApp.register((function () {
     el.selfgrade.innerHTML = "";
 
     renderOptions(q);
+    renderTyped(q);
 
     QApp.renderMath(el.question);
     QApp.renderMath(el.options);
@@ -300,6 +310,7 @@ QApp.register((function () {
         : "No questions match these filters.";
     el.question.innerHTML = `<p class="empty">${message}</p>`;
     el.options.hidden = true;
+    el["typed-form"].hidden = true;
     setReveal(el.hint, "");
     setReveal(el.solution, "");
     el.selfgrade.hidden = true;
@@ -360,6 +371,37 @@ QApp.register((function () {
     updateStatus();
   }
 
+  /* ---- Typed answers -------------------------------------------------------------- */
+
+  function renderTyped(q) {
+    el["typed-form"].hidden = !QBank.isTyped(q);
+    el["typed-answer"].value = "";
+    el["typed-answer"].disabled = el["typed-check"].disabled = false;
+    el["typed-message"].textContent = "";
+    el["typed-message"].className = "";
+  }
+
+  function answerTyped() {
+    if (!current || !attempt || attempt.outcome || !QBank.isTyped(current)) return;
+    const value = QBank.parseTyped(el["typed-answer"].value);
+    if (value === null) {
+      el["typed-message"].textContent = "That does not read as a number. Try 12.5, 5/36 or 3.2e7.";
+      return;
+    }
+    const right = QBank.markTyped(current, value);
+    attempt.outcome = right ? "correct" : "wrong";
+    freezeTime();
+    stopTimer();
+    el["typed-message"].innerHTML = (right ? "Right. " : "Not close enough. ") + "Answer: " + current.shortAnswer;
+    el["typed-message"].className = right ? "good" : "bad";
+    // Let go of the box, so that n, s and h are shortcuts again.
+    el["typed-answer"].blur();
+    el["typed-answer"].disabled = el["typed-check"].disabled = true;
+    revealSolution(false);
+    flush();
+    updateStatus();
+  }
+
   /* ---- Reveals and self-grading ------------------------------------------------ */
 
   function showHint() {
@@ -390,6 +432,9 @@ QApp.register((function () {
      has already been graded, so this never appears for them. */
   function renderSelfGrade() {
     if (!attempt || QBank.isMultipleChoice(current)) return;
+
+    // A typed answer has been marked by the app, and the box already says how.
+    if (attempt.outcome && el["typed-answer"].disabled) return;
 
     if (attempt.outcome) {
       const label = attempt.outcome === "correct" ? "Got it" : "Missed it";
@@ -469,11 +514,12 @@ QApp.register((function () {
     const keys = QBank.isMultipleChoice(current)
       ? `<kbd>1</kbd>–<kbd>${KEYS[Math.min(current.options.length, KEYS.length) - 1]}</kbd> answer, `
       : "";
+    const typing = QBank.isTyped(current) ? "start typing to answer, <kbd>Enter</kbd> check, " : "";
     const nav = mode === "sequential" ? `<kbd>&larr;</kbd><kbd>&rarr;</kbd> move, ` : "";
 
     QApp.setStatus(
       `${where}.  ${done} of ${all.length} attempted in the bank.<br>` +
-      `Keys: ${keys}${nav}<kbd>n</kbd> next, <kbd>h</kbd> hint, <kbd>s</kbd> solution, ` +
+      `Keys: ${keys}${typing}${nav}<kbd>n</kbd> next, <kbd>h</kbd> hint, <kbd>s</kbd> solution, ` +
       `<kbd>g</kbd>/<kbd>m</kbd> self-grade.`);
   }
 
@@ -482,6 +528,13 @@ QApp.register((function () {
   function onKey(e) {
     const slot = KEYS.indexOf(e.key);
     if (slot !== -1 && current && QBank.isMultipleChoice(current)) { answer(slot); return true; }
+
+    // Starting to type a number goes to the answer box, wherever the focus is.
+    if (/^[\d.\-]$/.test(e.key) && current && QBank.isTyped(current) && attempt && !attempt.outcome) {
+      el["typed-answer"].focus();
+      el["typed-answer"].value += e.key;
+      return true;
+    }
 
     switch (e.key) {
       case "n": next(); return true;
