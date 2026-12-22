@@ -97,7 +97,7 @@ QApp.register((function () {
             }
             if (f.generator) return `<tr>
               <td>${f.name}</td>
-              <td class="num subtle">${f.optionCount}</td>
+              <td class="num subtle">${f.typed ? "typed" : f.optionCount}</td>
               <td class="num subtle">—</td>
               <td class="num subtle">${f.questionCount}</td>
               <td class="${QGenerators.get(f.generator) ? "good" : "bad"}">${

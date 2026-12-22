@@ -171,6 +171,8 @@
   #typed-message { flex-basis: 100%; margin: 0; font-size: 15px; min-height: 1.55em; }
   .typed #qtext { font-size: 22px; line-height: 1.5; min-height: 5rem; }
   .typed #typed-message { margin-top: .75rem; }
+  .typed .to { color: var(--muted); font-size: .8em; margin-left: .5rem; }
+  .typed.working .yours { font-size: 18px; margin: 0; }
   /* The minute, burning down. It moves in small steps with the clock. */
   .fuse { height: 3px; border-radius: 2px; background: var(--panel-edge); margin-bottom: 1.5rem; overflow: hidden; }
   .fuse i { display: block; height: 100%; background: var(--accent); }
@@ -337,6 +339,7 @@
 <script src="formats.js"></script>
 <script src="gen-arithmetic.js"></script>
 <script src="gen-sequences.js"></script>
+<script src="gen-finish.js"></script>
 <script src="questions/questions.js"></script>
 <script src="questions/questions-maven.js"></script>
 <script src="questions/questions-flow-arithmetic.js"></script>

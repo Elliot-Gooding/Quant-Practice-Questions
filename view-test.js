@@ -89,7 +89,8 @@ QApp.register((function () {
   function startTyped(fmt, count) {
     screen = "guest";
     guest = QTyped;
-    if (!QTyped.start(fmt, root, drawPaper(fmt, count), takeBack)) screen = "start";
+    const generator = generatorOf(fmt);
+    if (!QTyped.start(fmt, root, generator ? generator.make(count) : drawPaper(fmt, count), takeBack)) screen = "start";
   }
 
   /* The question behind a paper item. Generated questions live only in the run

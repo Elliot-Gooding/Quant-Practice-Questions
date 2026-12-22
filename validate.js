@@ -59,6 +59,7 @@ const files = [
   path.join(ROOT, "formats.js"),
   path.join(ROOT, "gen-arithmetic.js"),
   path.join(ROOT, "gen-sequences.js"),
+  path.join(ROOT, "gen-finish.js"),
   ...banks,
 ];
 

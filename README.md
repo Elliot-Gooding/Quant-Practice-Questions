@@ -136,6 +136,10 @@ paper, and no options or navigation; see [Five Rings](#five-rings):
 }
 ```
 
+Add `showWorking: true` inside `typed` and it becomes a drill: after each answer
+the clock stops and the quickest route is shown before the next question. A
+typed format can name a `generator` too, as the last-step drill does.
+
 The Optiver and IMC formats that ship are **illustrative** — plausible numbers,
 not researched. Correct them before relying on them.
 
@@ -323,8 +327,34 @@ the style of the test and are not a record of what Five Rings asks. Most cannot
 be worked out exactly in a minute; the solution shows the shortcut that gets
 close enough. Plain multiplication is left out, since the Flow file covers it. A
 paper takes questions you have not attempted first, so there are ten papers
-before anything repeats. To work through them one at
-a time, filter Practice by the tag `five rings`.
+before anything repeats. To work through them one at a time, filter Practice
+by the tag `five rings`.
+
+### The last-step drill
+
+**Finish the sum** on the Test tab is for when you can see the method and run
+out of time landing the number. It is twenty calculations at 40 seconds each,
+two of every kind, with new numbers every sitting:
+
+| kind | example | to |
+|---|---|---|
+| two-digit × | `14 × 27` | exactly |
+| ratio near 1 | `378 / 365` | 2 decimal places |
+| pairs over N | `28C2 × 1/365` | 2 decimal places |
+| card fractions | `39/51 × 26/50` | 2 decimal places |
+| awkward ÷ | `37 / 53` | 2 decimal places |
+| × a constant | `45 ln 2` | nearest integer or 1 decimal place |
+| undo a log | `10^0.34` | 1 decimal place |
+| power of e | `e^−0.41` | 1 or 2 decimal places |
+| square root | `√1280` | 1 decimal place |
+| small powers | `0.85^4` | 2 decimal places |
+
+After every answer it stops the clock and shows the quickest route, with the
+rounding you would do in your head. `gen-finish.js` makes the questions, and
+`validate.js` works each one out again and checks that the rounded route lands
+close enough to be marked right. The Stats tab shows which kind is slowest. When
+40 seconds is comfortable, bring `secondsPerQuestion` down in `formats.js`, and
+`timeLimitSec` with it.
 
 ## Validating
 
@@ -397,6 +427,7 @@ bank.js              QBank, QFormats and QGenerators registries, and the questio
 formats.js           the test formats
 gen-arithmetic.js    generator for the mental-arithmetic sprint paper
 gen-sequences.js     generator for the number-series paper
+gen-finish.js        generator for the last-step drill
 store.js             attempt history, stats, export/import
 validate-core.js     the validation rules, shared by the CLI and the Bank tab
 validate.js          node CLI over those rules
@@ -419,7 +450,7 @@ questions/           the bank, 779 questions, one file per kind:
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
                        questions-five-rings.js       170 one-minute questions with typed answers
-tests.html           open it in a browser; it runs ~300 self checks and says
+tests.html           open it in a browser; it runs ~320 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```
