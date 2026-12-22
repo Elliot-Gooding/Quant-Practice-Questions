@@ -1219,6 +1219,14 @@ function drillTests() {
   const broken = over => QValidate.checkTypedGenerated(Object.assign({}, good, over)).length > 0;
   check("a wrong key is caught", broken({ numeric: { value: good.numeric.value + 3 * good.numeric.unit, unit: good.numeric.unit } }), true);
   check("a route that lands too far out is caught", broken({ solution: "<p>That gives <b>123456</b>.</p>" }), true);
+  check("a false sum in the working is caught",
+    broken({ solution: good.solution.replace("<ol>", "<ol><li>$14 \\times 27 = 379$</li>") }), true);
+  check("the sums in the working are read the way they are shown",
+    ["$14 \\times 27 = 378$", "$\\frac{0.0529}{2} = 0.02645 \\approx 0.026$", "$36^2 = (35 + 1)^2 = 1225 + 70 + 1 = 1296$",
+      "$0.5 + 0.07 \\approx 0.58$", "$x^2 = 3$"].map(t => QValidate.shownSums(t)).map(r => [r.checked, r.wrong.length]),
+    [[1, 0], [2, 0], [3, 0], [1, 1], [0, 0]]);
+  check("every route names a formula and has steps",
+    g.make(40).every(q => /class="formula"/.test(q.solution) && (q.solution.match(/<li>/g) || []).length >= 1), true);
   check("the wrong precision in the question is caught", broken({ question: "$1$ to 3 decimal places" }), true);
 
   const realConfirm = window.confirm;

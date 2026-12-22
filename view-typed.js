@@ -321,7 +321,7 @@ const QTyped = (function () {
             : `<span class="${outcome === "correct" ? "good" : "bad"}">${outcome === "correct" ? "Right" : "Not close enough"}.</span>
                You said ${QApp.escapeHtml(item.text)}.`}
           Answer: ${q.shortAnswer}</p>
-        <section class="reveal open"><div class="label">Quickest route</div><div>${q.solution}</div></section>
+        <section class="reveal open"><div class="label">Quickest route, step by step</div><div>${q.solution}</div></section>
       </div>
       <nav class="actions">
         <button id="typed-next" class="primary">${last ? "See the results" : "Next question"} <kbd>Enter</kbd></button>
