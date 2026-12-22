@@ -332,7 +332,9 @@
   .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); min-width: 2px; }
 
   @media (max-width: 480px) {
-    .route .steps li { grid-template-columns: 1fr auto; }
+    .route .steps li { grid-template-columns: minmax(0, 1fr) auto; }
+    .route .sum, .route .formula { font-size: 15px; }
+    .route .sum .katex-html { white-space: normal; }
     .route .tag { grid-column: 1 / -1; }
     body { font-size: 17px; padding-top: 2rem; }
     body.wide { max-width: none; }
