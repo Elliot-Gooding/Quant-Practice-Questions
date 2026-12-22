@@ -42,6 +42,17 @@
                     a limit; timeLimitSec is the only clock that stops you.
                     questionCount, optionCount, marking and navigation are not
                     used and can be left out.
+
+   A TYPED format is a paper whose answers are typed numbers, with a separate
+   clock for each question instead of one for the paper (view-typed.js):
+
+     typed          { secondsPerQuestion }. The clock restarts on every
+                    question; time left over is not carried forward, and an
+                    answer typed but not saved when it runs out is lost.
+                    timeLimitSec must equal questionCount x secondsPerQuestion.
+                    optionCount, navigation and allowFlagging are not used.
+     sheet          optional HTML; facts to learn, folded away on the start
+                    screen.
    ========================================================================== */
 
 QFormats.add([
@@ -173,6 +184,68 @@ QFormats.add([
       sitting in silence — how you use clues is part of what they watch. You
       mark yourself against the answer. Miss a block's opening problem and the
       interview ends there, as the real one would.`,
+  },
+
+  /* ------------------------------------------------------------------------
+     FIVE RINGS — trading online assessment. Researched December 2026.
+
+     From the invitation itself: HackerRank, called "Quant Trading Screen
+     (2026-2027)", 17 minutes, one sitting, cannot be paused.
+
+     Consistently reported by candidates and prep sites for the 2026 and 2027
+     cycles, but not published by Five Rings:
+       - 17 questions, each with its own fixed minute. The clock restarts on
+         every question, so finishing early buys nothing. (19 up to 2025.)
+       - you type a number; there are no options.
+       - you must press "Save and proceed" before the minute is up. An answer
+         typed but not saved is lost.
+       - the precision wanted is stated in the question, and an answer near
+         enough at that precision counts.
+       - no calculator. No coding and no finance.
+       - topics: mental maths, estimation (logs, roots, powers), counting,
+         number theory, geometry, calculus, some probability.
+
+     Uncertain, so the choices here are judgements:
+       - how near is near enough. Less than one step of the stated precision is
+         the rule one prep site uses in its replica.
+       - no penalty for a wrong answer. Reported, never confirmed.
+       - the mix of topics, set by categoryWeights below.
+       - one report has about ten seconds lost to a forced pause at the start of
+         each question. If yours does that, practise with secondsPerQuestion 50
+         and timeLimitSec 17 * 50.
+       - no pass mark is published.
+     --------------------------------------------------------------------- */
+
+  {
+    id: "five-rings-oa",
+    name: "Five Rings trading screen — 17 in 17",
+    questionCount: 17,
+    timeLimitSec: 17 * 60,
+    typed: { secondsPerQuestion: 60 },
+    marking: { correct: 1, incorrect: 0, skipped: 0 },
+    categoryWeights: {
+      "estimation": 6, "calculus": 2, "geometry": 2, "number theory": 2,
+      "combinatorics": 2, "probability": 2, "expected value": 1,
+    },
+    note: `17 questions with a fixed minute each. Type a number and save it before the
+      minute is up: an unsaved answer is lost, spare seconds are not carried over, and you
+      cannot go back. The question says how precise to be, and anything less than one step
+      of that precision away counts. No penalty for a wrong answer, so always save a guess.
+      No calculator.`,
+    sheet: `
+      <p>Base-10 logs: $\\log 2 = 0.301$, $\\log 3 = 0.477$, $\\log 7 = 0.845$.</p>
+      <p>Natural logs: $\\ln 2 = 0.693$, $\\ln 3 = 1.099$, $\\ln 10 = 2.303$.</p>
+      <p>$e \\approx 2.718$, $e^3 \\approx 20.1$, $\\frac1e \\approx 0.368$, $\\pi^2 \\approx 9.87$.</p>
+      <p>$\\sqrt2 = 1.414$, $\\sqrt3 = 1.732$, $\\sqrt5 = 2.236$, $\\sqrt{10} = 3.162$, $2^{10} = 1024$.</p>
+      <p>Close to zero: $\\ln(1+x) \\approx x - \\frac{x^2}{2}$, $e^x \\approx 1 + x + \\frac{x^2}{2}$,
+        $\\sqrt{1+x} \\approx 1 + \\frac{x}{2} - \\frac{x^2}{8}$.</p>
+      <p>Square roots: $\\sqrt{a^2 + d} \\approx a + \\frac{d}{2a}$.
+        Factorials: $\\ln n! \\approx n\\ln n - n + \\frac12\\ln(2\\pi n)$.</p>
+      <p>Middle binomial: $\\binom{2m}{m} \\approx \\frac{4^m}{\\sqrt{\\pi m}}$.
+        Harmonic sum: $1 + \\frac12 + \\cdots + \\frac1n \\approx \\ln n + 0.577$.</p>
+      <p>Primes: 25 below 100, 168 below 1000, 1229 below 10,000; otherwise about $\\frac{n}{\\ln n - 1}$.</p>
+      <p>One die: mean 3.5, variance $\\frac{35}{12}$. Within 1, 2, 3 standard deviations: 68%, 95%, 99.7%.
+        Average distance of a normal from its mean: $0.8\\sigma$.</p>`,
   },
 
   /* ------------------------------------------------------------------------

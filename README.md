@@ -8,7 +8,7 @@ Four tabs:
 | | |
 |---|---|
 | **Practice** | one question at a time, at random, in order, or only what you got wrong |
-| **Test** | a timed mock paper under a firm's assessment format, or a mock interview |
+| **Test** | a timed mock paper under a firm's assessment format, typed or multiple choice, or a mock interview |
 | **Stats** | what your history adds up to, a score trend for each paper, plus export/import/reset |
 | **Bank** | the health of the question bank and what still needs writing |
 
@@ -43,6 +43,22 @@ QBank.add([
   },
 ]);
 ```
+
+A question can take a typed number instead of options. Leave out `options` and
+`answer`, and give it these; Practice then shows a box and marks it for you:
+
+```js
+    question: `What is $\\sqrt{2000}$, to 1 decimal place?`,
+    numeric: { value: 44.72135955, unit: 0.1 },   // true value, and one step of
+                                                  //   the precision asked for
+    shortAnswer: `44.7`,                          // must start with the number
+    breakdown: "roots",                           // optional; its name in the
+                                                  //   results and on Stats
+```
+
+An answer is right when it is less than one `unit` from `value`. So "nearest
+integer" takes the whole number either side of 44.72, while a question whose
+answer is exactly 44 takes only 44.
 
 Use backticks so you can write multi-line text and quotes freely, and **double
 every backslash** inside them: `\\frac`, `\\binom`, `\\sqrt`.
@@ -104,6 +120,21 @@ instead of a question count, and no options, marking or navigation:
 ```
 
 It draws one free-response problem of each block's level; see [Wincent](#wincent).
+
+A paper of typed answers has a clock for each question instead of one for the
+paper, and no options or navigation; see [Five Rings](#five-rings):
+
+```js
+{
+  id: "five-rings-oa",
+  name: "Five Rings trading screen — 17 in 17",
+  questionCount: 17,
+  timeLimitSec: 17 * 60,                 // must be questionCount x the line below
+  typed: { secondsPerQuestion: 60 },
+  marking: { correct: 1, incorrect: 0, skipped: 0 },
+  sheet: `<p>Facts to learn, folded away on the start screen.</p>`,
+}
+```
 
 The Optiver and IMC formats that ship are **illustrative** — plausible numbers,
 not researched. Correct them before relying on them.
@@ -252,6 +283,48 @@ To add a problem, write two free-response questions, give both a `shortAnswer`
 and a `hints` array, and put `interview: { level, followUp, twist }` on the
 first. `node validate.js` checks the link.
 
+## Five Rings
+
+The **Five Rings trading screen** on the Test tab is a mock of the online
+assessment for the trading internship (researched December 2026).
+
+| | |
+|---|---|
+| length | 17 questions, 17 minutes |
+| clock | one fixed minute per question; spare seconds are not carried over |
+| answers | typed; you must save before the minute is up or the answer is lost |
+| precision | stated in the question; close enough at that precision counts |
+| navigation | forward only |
+| marking | +1 right, 0 wrong, 0 skipped — so always save a guess |
+| allowed | no calculator |
+
+Only the platform (HackerRank), the 17 minutes and the single sitting come from
+the invitation. The rest is what candidates and prep sites consistently report
+for the 2026 and 2027 cycles. These points are less certain:
+
+- **How close is close enough.** The mock takes anything less than one step of
+  the stated precision away from the true value. That is the rule one prep
+  site's replica uses; the real tolerance is not published.
+- **No penalty for a wrong answer.** Reported, not confirmed.
+- **The mix of topics.** Reports name mental maths, estimation, logs, powers,
+  counting, number theory, geometry, calculus and some probability, but no
+  proportions. The mix here is a judgement: 6 estimation, 2 each of calculus,
+  geometry, number theory, counting and probability, 1 expected value.
+- **A pause before each question.** One report has about ten seconds of every
+  minute lost this way. To practise for that, set `secondsPerQuestion` to 50 and
+  `timeLimitSec` to `17 * 50` in `formats.js`.
+- **The pass mark.** None is published.
+
+The results show which answers were typed but never saved and whether they would
+have been right, since that is a different mistake from not knowing.
+
+The questions are in `questions/questions-five-rings.js`. They are written in
+the style of the test and are not a record of what Five Rings asks. Most cannot
+be worked out exactly in a minute; the solution shows the shortcut that gets
+close enough. Plain multiplication is left out, since the Flow file covers it. A
+paper takes questions you have not attempted first. To work through them one at
+a time, filter Practice by the tag `five rings`.
+
 ## Validating
 
 ```
@@ -279,6 +352,7 @@ The Bank tab runs the identical checks in the browser — both read
 
 | key | |
 |---|---|
+| `0`–`9` `.` `-` | start typing an answer, on a question that takes a number; `Enter` checks or saves it |
 | `n` | next question |
 | `p` `←` `→` | previous / move (sequential practice, free-navigation tests) |
 | `1`–`8` | choose an option (on an answer-is-final paper this also moves on) |
@@ -293,7 +367,7 @@ The Bank tab runs the identical checks in the browser — both read
 
 ## What gets recorded
 
-An attempt is recorded when you answer a multiple-choice question, self-grade,
+An attempt is recorded when you answer a multiple-choice or typed question, self-grade,
 or read the solution. Pressing next without doing any of those records nothing,
 so browsing the bank does not fill review mode with questions you never tried.
 
@@ -329,9 +403,10 @@ app.js               routing, keyboard, shared helpers
 view-practice.js     ┐
 view-test.js         │ one file per tab; each registers itself with QApp
 view-interview.js    │ the mock interview, run inside the Test tab
+view-typed.js        │ a paper of typed answers, run inside the Test tab
 view-stats.js        │
 view-bank.js         ┘
-questions/           the bank, 609 questions, one file per kind:
+questions/           the bank, 694 questions, one file per kind:
                        questions.js                  130 probability, free response
                        questions-maven.js            61 five-option questions, Maven style
                        questions-quant-oa.js         123 more five-option questions across
@@ -342,7 +417,8 @@ questions/           the bank, 609 questions, one file per kind:
                        questions-flow-sequences.js   48 worked number series
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
-tests.html           open it in a browser; it runs ~250 self checks and says
+                       questions-five-rings.js       85 one-minute questions with typed answers
+tests.html           open it in a browser; it runs ~300 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```

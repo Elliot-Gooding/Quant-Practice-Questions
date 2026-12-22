@@ -31,6 +31,16 @@
                  than category, and filterable.
      source      which firm or assessment the question is modelled on
 
+   A question can instead take a TYPED number (see
+   questions/questions-five-rings.js). It has no options:
+
+     numeric      { value, unit } — the true value, and the size of one step of
+                  the precision the question asks for: 1 for "nearest integer",
+                  0.01 for "2 decimal places". An answer is right when it is
+                  less than one step away from the value.
+     breakdown    optional; what the results table and the Stats tab call this
+                  kind of question. Falls back to the category.
+
    Three more optional fields belong to free-response questions written for a
    spoken interview (see questions/questions-wincent.js). Practice ignores them;
    the mock interview on the Test tab is built on them.
@@ -159,6 +169,34 @@ const QBank = (function () {
     return !!q && Array.isArray(q.options) && q.options.length > 0;
   }
 
+  /* ---- Typed answers ------------------------------------------------------- */
+
+  function isTyped(q) {
+    return !!q && !isMultipleChoice(q) && !!q.numeric &&
+      Number.isFinite(q.numeric.value) && q.numeric.unit > 0;
+  }
+
+  /* The number someone typed, or null if it is not one. Takes decimals,
+     fractions (5/36), powers of ten (3.2e7), percentages (12%) and thousands
+     commas (2,600,000). */
+  function parseTyped(text) {
+    const t = String(text === undefined || text === null ? "" : text)
+      .replace(/[\s,\u202f]/g, "").replace(/\u2212/g, "-");
+    const m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?:\/(\d+\.?\d*|\.\d+))?(%)?$/i.exec(t);
+    if (!m) return null;
+    let v = Number(m[1]);
+    if (m[2] !== undefined) v /= Number(m[2]);
+    if (m[3]) v /= 100;
+    return Number.isFinite(v) ? v : null;
+  }
+
+  /* Right when less than one step of the stated precision from the true value.
+     The hair taken off the step keeps an answer exactly one step out wrong,
+     whatever the floating point does. */
+  function markTyped(q, value) {
+    return value !== null && Math.abs(value - q.numeric.value) < q.numeric.unit * (1 - 1e-9);
+  }
+
   /* Why a question cannot appear in a paper of this format, or null if it can.
      Shared by the test runner, the bank view and the validator, so all three
      agree on what "eligible" means. */
@@ -177,6 +215,7 @@ const QBank = (function () {
       return "category \"" + q.category + "\" is not one this format draws from";
     if (Array.isArray(format.excludeCategories) && format.excludeCategories.indexOf(q.category) !== -1)
       return "category \"" + q.category + "\" is excluded from this format";
+    if (format.typed) return isTyped(q) ? null : "no typed answer";
     if (!isMultipleChoice(q)) return "no options";
     if (q.options.length !== format.optionCount)
       return "has " + q.options.length + " options, format needs " + format.optionCount;
@@ -220,7 +259,7 @@ const QBank = (function () {
   return {
     add, all, get, has, size,
     categories, tags, filter,
-    isMultipleChoice, isEligible, ineligibleReason, eligible,
+    isMultipleChoice, isTyped, parseTyped, markTyped, isEligible, ineligibleReason, eligible,
     isInterviewProblem, interviewProblems,
     problems: getProblems,
   };
@@ -261,11 +300,20 @@ const QFormats = (function () {
     }
     if (!(f.questionCount > 0)) return "questionCount must be a positive number";
     if (!(f.timeLimitSec > 0)) return "timeLimitSec must be a positive number";
-    if (!(f.optionCount >= 2)) return "optionCount must be at least 2";
+    // A typed format has a clock per question instead of options and
+    // navigation. The total is stated too, for display and for the history, so
+    // the two are not allowed to disagree.
+    if (f.typed !== undefined) {
+      if (!f.typed || !(f.typed.secondsPerQuestion > 0)) return "typed.secondsPerQuestion must be a positive number";
+      if (f.timeLimitSec !== f.questionCount * f.typed.secondsPerQuestion)
+        return "timeLimitSec must be questionCount x typed.secondsPerQuestion";
+      if (f.generator !== undefined) return "a typed format cannot also name a generator";
+    }
+    else if (!(f.optionCount >= 2)) return "optionCount must be at least 2";
     if (!f.marking || typeof f.marking !== "object") return "no marking object";
     for (const k of ["correct", "incorrect", "skipped"])
       if (typeof f.marking[k] !== "number") return "marking." + k + " must be a number";
-    if (NAVIGATIONS.indexOf(f.navigation) === -1)
+    if (!f.typed && NAVIGATIONS.indexOf(f.navigation) === -1)
       return "navigation must be one of: " + NAVIGATIONS.join(", ");
     for (const k of ["categories", "excludeCategories"]) {
       if (f[k] === undefined) continue;

@@ -1,0 +1,419 @@
+/* ============================================================================
+   TYPED PAPER
+   ----------------------------------------------------------------------------
+   Sits a paper under a format that has a `typed` field (see formats.js): you
+   type a number, and every question has its own clock. The Test view draws the
+   questions, then hands the tab to this module until the paper is finished or
+   abandoned.
+
+   Three rules set it apart from the multiple-choice papers:
+
+     - the clock restarts on every question. Finishing early buys nothing for
+       the next one, and there is no going back;
+     - an answer counts only once it is saved. Whatever is sitting in the box
+       when the clock runs out is lost;
+     - an answer does not have to be exact. It is right if it is less than one
+       step of the precision asked for from the true value (QBank.markTyped).
+
+   A lost answer scores nothing, like a skip, but it is remembered: the results
+   say what it was and whether it would have been right, since forgetting to
+   save is a mistake of a different kind from not knowing.
+
+   What is stored when it ends is an ordinary test record, so the Stats tab
+   charts it like any other paper.
+   ========================================================================== */
+
+const QTyped = (function () {
+
+  const WARN_AT = 0.25;         // the clock turns amber inside the last quarter
+
+  let root = null;
+  let format = null;
+  let run = null;
+  let stage = "idle";           // idle | running | results
+  let ticker = null;
+  let onExit = null;
+
+  /* ---- Start-screen panel, rendered by the Test view ------------------------- */
+
+  function row(f) {
+    const pool = QBank.eligible(f);
+    const attempted = QStore.attemptedIds();
+    const fresh = pool.filter(q => !attempted.has(q.id)).length;
+    const short = Math.max(0, f.questionCount - pool.length);
+    const m = f.marking;
+    const name = f.name.split(" — ")[0];
+    return `
+      <div class="panel">
+        <div class="meta"><span>${f.name}</span><span class="timer">${Math.round(f.timeLimitSec / 60)} min</span></div>
+        <p class="subtle">
+          ${f.questionCount} questions &middot; typed answers &middot;
+          ${f.typed.secondsPerQuestion} seconds each, on a separate clock &middot;
+          ${m.correct > 0 ? "+" + m.correct : m.correct} correct, ${m.incorrect} wrong, ${m.skipped} skipped &middot;
+          forward only
+        </p>
+        ${f.note ? `<p class="subtle">${f.note}</p>` : ""}
+        ${f.sheet ? `<details class="sheet"><summary class="subtle">Numbers and shortcuts to know cold</summary>
+          <div class="detail">${f.sheet}</div></details>` : ""}
+        <p class="subtle">${pool.length} questions in the bank fit this paper${
+          short ? ` — <span class="warnc">${short} short of a full one</span>` : ""}.${
+          pool.length ? ` ${fresh === 0
+            ? "You have attempted all of them; this paper will repeat."
+            : fresh + " not attempted yet, and a paper takes those first."}` : ""}</p>
+        <nav class="actions">
+          ${!pool.length ? `<button disabled>Not enough questions yet</button>`
+            : short ? `<button data-short="${f.id}">Start a shortened paper (${pool.length} questions)</button>`
+            : `<button class="primary" data-start="${f.id}">Start ${name}</button>`}
+        </nav>
+      </div>`;
+  }
+
+  /* ---- Running ------------------------------------------------------------------ */
+
+  function start(fmt, node, questions, exit) {
+    if (!questions.length) return false;
+    root = node;
+    format = fmt;
+    onExit = exit || null;
+    const now = Date.now();
+    run = {
+      id: "t" + now.toString(36),
+      formatId: fmt.id,
+      formatName: fmt.name,
+      startedAt: now,
+      endedAt: null,
+      limitMs: fmt.typed.secondsPerQuestion * 1000,
+      cursor: 0,
+      openedAt: now,              // when the question on screen appeared
+      items: questions.map(q => ({
+        qid: q.id,
+        value: null,              // the number saved, or null
+        text: "",                 // it, as typed
+        lost: null,               // what was in the box when the clock ran out
+        reached: false,
+        timeMs: 0,
+      })),
+    };
+    run.items[0].reached = true;
+    stage = "running";
+    ticker = setInterval(tick, 200);
+    render();
+    return true;
+  }
+
+  const current = () => run.items[run.cursor];
+  const box = () => root && root.querySelector("#typed-answer");
+
+  function leftMs() {
+    return run.openedAt + run.limitMs - Date.now();
+  }
+
+  /* The clock does not wait for the page: if the tab was in the background for
+     several minutes, several questions have gone, as they would have in the
+     real thing. Hence a loop, and hence opening each question at the moment
+     the one before it expired rather than now. */
+  function tick() {
+    if (stage !== "running") return;
+    let moved = false;
+    while (stage === "running" && leftMs() <= 0) {
+      const item = current(), node = box();
+      if (!moved && node && node.value.trim()) item.lost = node.value.trim();
+      item.timeMs = run.limitMs;
+      moved = true;
+      advance(run.openedAt + run.limitMs);
+    }
+    if (stage !== "running") return;
+    if (moved) render();
+    else paintClock();
+  }
+
+  function advance(at) {
+    if (run.cursor === run.items.length - 1) return finish();
+    run.cursor++;
+    run.openedAt = at;
+    current().reached = true;
+  }
+
+  function save() {
+    if (stage !== "running") return;
+    tick();                                   // the minute may be up already
+    if (stage !== "running") return;
+    const node = box();
+    if (!node) return;
+    const text = node.value.trim();
+    if (!text) return say("Type a number first, or skip.");
+    const value = QBank.parseTyped(text);
+    if (value === null) return say("That does not read as a number. Try 12.5, 5/36 or 3.2e7.");
+    current().value = value;
+    current().text = text;
+    leave();
+  }
+
+  function skip() {
+    if (stage === "running") leave();
+  }
+
+  function leave() {
+    current().timeMs = Math.min(run.limitMs, Date.now() - run.openedAt);
+    advance(Date.now());
+    if (stage === "running") render();
+  }
+
+  function say(message) {
+    const node = root.querySelector("#typed-message");
+    if (node) node.textContent = message;
+    const input = box();
+    if (input) input.focus();
+  }
+
+  function paintClock() {
+    const node = root && root.querySelector("#countdown");
+    if (!node) return;
+    const left = Math.max(0, leftMs());
+    node.textContent = QApp.fmtClock(Math.ceil(left / 1000));
+    node.classList.toggle("warn", left > 0 && left <= run.limitMs * WARN_AT);
+    const bar = root.querySelector("#fuse");
+    if (bar) bar.style.width = (100 * left / run.limitMs) + "%";
+  }
+
+  /* ---- Finishing ------------------------------------------------------------------- */
+
+  function outcomeOf(item) {
+    if (item.value === null) return "skipped";
+    return QBank.markTyped(QBank.get(item.qid), item.value) ? "correct" : "wrong";
+  }
+
+  /* Would the answer that was never saved have been right? */
+  function lostRight(item) {
+    return item.lost !== null && QBank.markTyped(QBank.get(item.qid), QBank.parseTyped(item.lost));
+  }
+
+  const kindOf = q => q.breakdown || q.category;
+
+  function finish() {
+    if (stage !== "running") return;
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+    run.endedAt = Date.now();
+
+    const m = format.marking;
+    const counts = { correct: 0, wrong: 0, skipped: 0 };
+    for (const item of run.items) counts[outcomeOf(item)]++;
+    run.counts = counts;
+    run.score = counts.correct * m.correct + counts.wrong * m.incorrect + counts.skipped * m.skipped;
+    run.max = run.items.length * m.correct;
+
+    // Questions never reached have not been seen, so they stay fresh.
+    for (const item of run.items) if (item.reached)
+      QStore.recordAttempt({
+        qid: item.qid, mode: "test", outcome: outcomeOf(item), answered: null,
+        timeMs: item.timeMs, hintUsed: false, solutionShown: false, testId: run.id,
+      });
+
+    QStore.recordTest({
+      id: run.id,
+      formatId: run.formatId,
+      formatName: run.formatName,
+      startedAt: run.startedAt,
+      endedAt: run.endedAt,
+      timeLimitSec: run.items.length * run.limitMs / 1000,
+      questionCount: run.items.length,
+      score: run.score,
+      max: run.max,
+      counts,
+      autoSubmitted: false,
+      items: run.items.map(i => ({
+        qid: i.qid, answered: null, typed: i.value, lost: i.lost, outcome: outcomeOf(i),
+        timeMs: i.timeMs, flagged: false, kind: kindOf(QBank.get(i.qid)),
+      })),
+    });
+
+    stage = "results";
+    render();
+  }
+
+  /* ---- Rendering ------------------------------------------------------------------------ */
+
+  function render() {
+    if (!root || !run) return;
+    if (stage === "running") renderRunning();
+    else if (stage === "results") renderResults();
+  }
+
+  function renderRunning() {
+    const q = QBank.get(current().qid);
+    root.innerHTML = `
+      <div class="controls">
+        <span>${format.name}</span>
+        <span class="spacer"></span>
+        <span>Question ${run.cursor + 1} of ${run.items.length}</span>
+        <span id="countdown" class="timer"></span>
+      </div>
+      <div class="panel typed">
+        <div class="fuse"><i id="fuse"></i></div>
+        <div id="qtext">${q.question}</div>
+        <form id="typed-form" autocomplete="off">
+          <input id="typed-answer" type="text" inputmode="text" autocomplete="off" autocapitalize="off"
+            spellcheck="false" aria-label="Your answer" placeholder="your answer">
+          <button type="submit" class="primary">Save and proceed</button>
+        </form>
+        <p id="typed-message" class="warnc" role="status"></p>
+      </div>
+      <nav class="actions">
+        <button id="typed-skip">Skip</button>
+        <button id="typed-end" class="right">End the test now</button>
+      </nav>`;
+    QApp.renderMath(root.querySelector("#qtext"));
+    root.querySelector("#typed-form").addEventListener("submit", e => { e.preventDefault(); save(); });
+    root.querySelector("#typed-skip").addEventListener("click", skip);
+    root.querySelector("#typed-end").addEventListener("click", () => {
+      const left = run.items.length - run.cursor;
+      if (window.confirm("End the test with " + left + " question(s) unanswered?")) finish();
+    });
+    paintClock();
+    box().focus();
+    QApp.setStatus("<kbd>Enter</kbd> saves and moves on. Decimals, fractions such as 5/36 and 3.2e7 are all read.");
+  }
+
+  function renderResults() {
+    const lost = run.items.filter(i => i.lost !== null);
+    const wouldHave = lost.filter(lostRight).length;
+    const guessable = run.items.filter(i => i.reached && i.value === null && i.lost === null).length;
+    const saved = run.items.filter(i => i.value !== null);
+    const avg = saved.length ? saved.reduce((t, i) => t + i.timeMs, 0) / saved.length / 1000 : null;
+
+    const rows = run.items.map((item, i) => {
+      const q = QBank.get(item.qid);
+      const outcome = outcomeOf(item);
+      const label = !item.reached ? `<span class="subtle">not reached</span>`
+        : item.lost !== null ? `<span class="warnc">not saved</span>`
+        : `<span class="${outcome === "correct" ? "good" : outcome === "wrong" ? "bad" : "subtle"}">${outcome}</span>`;
+      return `
+        <tr>
+          <td class="num">${i + 1}</td>
+          <td>${label}</td>
+          <td class="num">${QApp.escapeHtml(item.value !== null ? item.text : item.lost !== null ? item.lost : "—")}</td>
+          <td class="num">${item.reached ? q.shortAnswer.split(" (")[0] : "—"}</td>
+          <td class="num">${item.reached ? QApp.fmtMs(item.timeMs) : "—"}</td>
+        </tr>
+        ${item.reached ? `<tr><td></td><td colspan="4">
+          <details>
+            <summary class="subtle">${kindOf(q)} — show the question and solution</summary>
+            <div class="detail">
+              <div class="qtext">${q.question}</div>
+              <section class="reveal"><div class="label">Answer</div>${q.shortAnswer}</section>
+              <section class="reveal"><div class="label">Solution</div>${q.solution}</section>
+            </div>
+          </details>
+        </td></tr>` : ""}`;
+    }).join("");
+
+    root.innerHTML = `
+      <div class="panel">
+        <div class="meta"><span>${run.formatName}</span><span>${QApp.fmtMs(run.endedAt - run.startedAt)}</span></div>
+        <h2>${run.score} out of ${run.max}</h2>
+        <p class="subtle">
+          <span class="good">${run.counts.correct} correct</span> &middot;
+          <span class="bad">${run.counts.wrong} wrong</span> &middot;
+          ${run.counts.skipped} with nothing saved${avg === null ? "" : ` &middot; ${avg.toFixed(0)}s per saved answer`}
+        </p>
+        ${lost.length ? `<p class="subtle"><span class="warnc">${lost.length} answer${lost.length === 1 ? " was" : "s were"}
+          typed but not saved in time</span>${wouldHave ? `, and ${wouldHave} would have been right` : ""}.</p>` : ""}
+        ${guessable && format.marking.incorrect >= 0 ? `<p class="subtle">${guessable} question${guessable === 1 ? "" : "s"}
+          went by with no guess. A wrong answer costs nothing, so save something every time.</p>` : ""}
+      </div>
+      ${kindPanel()}
+      <div class="panel">
+        <table>
+          <thead><tr><th class="num">#</th><th>result</th><th class="num">you</th>
+            <th class="num">answer</th><th class="num">time</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <nav class="actions">
+        <button id="typed-again" class="primary">Sit another</button>
+        <button id="typed-stats" class="right">See the dashboard</button>
+      </nav>`;
+
+    for (const details of root.querySelectorAll("details"))
+      details.addEventListener("toggle", () => {
+        if (details.open && !details.dataset.rendered) {
+          details.dataset.rendered = "1";
+          QApp.renderMath(details);
+        }
+      });
+    root.querySelector("#typed-again").addEventListener("click", leaveToTests);
+    root.querySelector("#typed-stats").addEventListener("click", () => QApp.go("stats"));
+    QApp.setStatus("Every question you reached is in your history, so the ones you missed come round again in review mode.");
+  }
+
+  function kindPanel() {
+    const groups = new Map();
+    for (const item of run.items) {
+      if (!item.reached) continue;
+      const kind = kindOf(QBank.get(item.qid));
+      const g = groups.get(kind) || { n: 0, correct: 0, ms: 0 };
+      g.n++;
+      if (outcomeOf(item) === "correct") g.correct++;
+      g.ms += item.timeMs;
+      groups.set(kind, g);
+    }
+    if (groups.size < 2) return "";
+    return `
+      <div class="panel">
+        <h2>Where the marks went</h2>
+        <table>
+          <thead><tr><th>kind</th><th class="num">asked</th><th class="num">right</th><th class="num">avg time</th></tr></thead>
+          <tbody>${[...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([kind, g]) => `<tr>
+            <td>${kind}</td><td class="num">${g.n}</td>
+            <td class="num ${g.correct === g.n ? "good" : g.correct ? "" : "bad"}">${g.correct}</td>
+            <td class="num">${(g.ms / g.n / 1000).toFixed(0)}s</td></tr>`).join("")}</tbody>
+        </table>
+      </div>`;
+  }
+
+  /* ---- What the Test view needs to know --------------------------------------------------- */
+
+  function leaveToTests() {
+    const exit = onExit;
+    stage = "idle";
+    run = null;
+    if (exit) exit();
+  }
+
+  function resume(node) {
+    if (stage !== "results" || !run) { stage = "idle"; run = null; return false; }
+    root = node;
+    render();
+    return true;
+  }
+
+  function unmount() {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+    root = null;
+  }
+
+  function inProgress() {
+    return stage === "running";
+  }
+
+  /* The box normally has the focus and takes its own keys. This catches a digit
+     typed after clicking somewhere else. */
+  function onKey(e) {
+    if (stage !== "running" || !/^[\d.\-]$/.test(e.key)) return false;
+    const node = box();
+    if (!node) return false;
+    node.focus();
+    node.value += e.key;
+    return true;
+  }
+
+  return {
+    row, start, resume, unmount, inProgress, onKey,
+    leaveMessage: "A test is in progress. Leave and abandon it?",
+    // for tests.html
+    state: () => ({ stage, run }),
+    tick,
+  };
+})();

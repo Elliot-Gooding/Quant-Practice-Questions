@@ -23,7 +23,9 @@
 
    A format with an `interview` field is not a paper at all. It gets a panel on
    the start screen like the others, and starting it hands the tab over to
-   view-interview.js until that mock is finished or abandoned.
+   view-interview.js until that mock is finished or abandoned. A format with a
+   `typed` field is a paper, and its questions are drawn here like any other,
+   but it is sat in view-typed.js, which gives every question its own clock.
 
    The run lives in memory. Navigating away asks first; reloading the page
    loses it.
@@ -42,7 +44,8 @@ QApp.register((function () {
   const MIN_ANSWER_MS = (typeof window !== "undefined" && window.QTEST_NO_ANSWER_GUARD) ? 0 : 250;
 
   let root = null;
-  let screen = "start";         // start | running | review | results | interview
+  let screen = "start";         // start | running | review | results | guest
+  let guest = null;             // QInterview or QTyped, while it has the tab
   let format = null;
   let run = null;               // the paper in progress, or the one just sat
   let enteredAt = null;         // when the current question was opened
@@ -53,8 +56,8 @@ QApp.register((function () {
   function mount(node) {
     root = node;
     if (screen === "running" || screen === "review") stopClock();
-    // A finished mock interview shows its results again, like a finished paper.
-    if (screen === "interview" && QInterview.resume(node)) return;
+    // A finished mock or typed paper shows its results again, like any other.
+    if (screen === "guest" && guest.resume(node)) return;
     // Coming back to the tab after finishing shows the results again; otherwise
     // start fresh.
     if (screen !== "results") screen = "start";
@@ -63,21 +66,30 @@ QApp.register((function () {
 
   function unmount() {
     stopClock();
-    if (screen === "interview") QInterview.unmount();
+    if (screen === "guest") guest.unmount();
     root = null;
   }
 
   function canLeave() {
-    if (screen === "interview")
-      return QInterview.inProgress() ? "A mock interview is in progress. Leave and abandon it?" : null;
+    if (screen === "guest") return guest.inProgress() ? guest.leaveMessage : null;
     if (screen !== "running" && screen !== "review") return null;
     return "A test is in progress. Leave and abandon it?";
   }
 
-  /* Hand the tab to the mock interview until it gives it back. */
+  /* Hand the tab to the mock interview, or to a typed paper, until it gives it
+     back. */
+  const takeBack = () => { screen = "start"; render(); };
+
   function startInterview(fmt) {
-    screen = "interview";
-    if (!QInterview.start(fmt, root, () => { screen = "start"; render(); })) screen = "start";
+    screen = "guest";
+    guest = QInterview;
+    if (!QInterview.start(fmt, root, takeBack)) screen = "start";
+  }
+
+  function startTyped(fmt, count) {
+    screen = "guest";
+    guest = QTyped;
+    if (!QTyped.start(fmt, root, drawPaper(fmt, count), takeBack)) screen = "start";
   }
 
   /* The question behind a paper item. Generated questions live only in the run
@@ -144,6 +156,7 @@ QApp.register((function () {
   }
 
   function startRun(fmt, count, timeLimitSec) {
+    if (fmt.typed) return startTyped(fmt, count);
     const generator = generatorOf(fmt);
     const questions = generator ? generator.make(count) : drawPaper(fmt, count);
     if (!questions.length) return;
@@ -358,6 +371,7 @@ QApp.register((function () {
 
     const rows = formats.map(f => {
       if (f.interview) return QInterview.row(f);
+      if (f.typed) return QTyped.row(f);
       if (f.generator) return generatedRow(f);
       const pool = QBank.eligible(f);
       const eligible = pool.length;
@@ -754,7 +768,7 @@ QApp.register((function () {
   /* ---- Keyboard --------------------------------------------------------------------- */
 
   function onKey(e) {
-    if (screen === "interview") return QInterview.onKey(e);
+    if (screen === "guest") return guest.onKey(e);
     if (screen === "review") {
       if (e.key === "b") { screen = "running"; enteredAt = Date.now(); render(); return true; }
       if (e.key === "Enter") { if (confirmSubmit()) submit(false); return true; }

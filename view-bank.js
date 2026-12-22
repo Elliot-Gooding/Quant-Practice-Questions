@@ -52,7 +52,7 @@ QApp.register((function () {
     // to author is obvious.
     const needing = {};
     for (const q of questions)
-      if (!QBank.isMultipleChoice(q)) (needing[q.category] = needing[q.category] || []).push(q.id);
+      if (!QBank.isMultipleChoice(q) && !QBank.isTyped(q)) (needing[q.category] = needing[q.category] || []).push(q.id);
 
     const tags = QBank.tags();
 
@@ -107,7 +107,7 @@ QApp.register((function () {
             const short = Math.max(0, f.questionCount - eligible);
             return `<tr>
               <td>${f.name}</td>
-              <td class="num subtle">${f.optionCount}</td>
+              <td class="num subtle">${f.typed ? "typed" : f.optionCount}</td>
               <td class="num">${eligible}</td>
               <td class="num subtle">${f.questionCount}</td>
               <td class="${short ? "warnc" : "good"}">${short ? short + " short" : "ready"}</td>

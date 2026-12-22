@@ -133,6 +133,25 @@ const QValidate = (function () {
       at(ERROR, "answer", "has an answer index but no options");
     }
 
+    /* -- typed answer -- */
+
+    if (q.numeric !== undefined) {
+      const n = q.numeric;
+      if (!n || typeof n !== "object" || !Number.isFinite(n.value) || !(n.unit > 0)) {
+        at(ERROR, "numeric", "numeric must be { value, unit } with a finite value and a positive unit");
+      } else {
+        if (hasOptions) at(ERROR, "numeric", "a typed question cannot also have options");
+        // The answer people are shown has to be one the marking would accept.
+        const shown = /^\s*(-?[\d,]*\.?\d+)(?:\/(\d+))?/.exec(String(q.shortAnswer || ""));
+        if (!shown) at(ERROR, "shortAnswer", "a typed question needs a shortAnswer that starts with its number");
+        else {
+          const says = Number(shown[1].replace(/,/g, "")) / (shown[2] ? Number(shown[2]) : 1);
+          if (!(Math.abs(says - n.value) < n.unit))
+            at(ERROR, "shortAnswer", "says " + shown[0].trim() + ", which would be marked wrong against " + n.value);
+        }
+      }
+    }
+
     /* -- optional metadata -- */
 
     if (q.tags !== undefined) {
@@ -539,7 +558,7 @@ const QValidate = (function () {
 
     // Generated formats draw nothing from the bank, so their option count says
     // nothing about which bank questions can appear in a paper.
-    const optionCounts = [...new Set(formats.filter(f => !f.generator && !f.interview)
+    const optionCounts = [...new Set(formats.filter(f => !f.generator && !f.interview && !f.typed)
       .map(f => f.optionCount))].sort((a, b) => a - b);
     // Lets a question's interview.followUp be checked against the whole bank.
     const byId = new Map();
@@ -669,6 +688,9 @@ const QValidate = (function () {
     if (!q) return false;
     if (Array.isArray(format.categories) && format.categories.indexOf(q.category) === -1) return false;
     if (Array.isArray(format.excludeCategories) && format.excludeCategories.indexOf(q.category) !== -1) return false;
+    if (format.typed)
+      return !Array.isArray(q.options) && !!q.numeric &&
+        Number.isFinite(q.numeric.value) && q.numeric.unit > 0;
     return Array.isArray(q.options) &&
       q.options.length === format.optionCount &&
       Number.isInteger(q.answer) &&

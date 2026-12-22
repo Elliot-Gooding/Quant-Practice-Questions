@@ -160,6 +160,23 @@
   .sprint .options li { margin-top: 0; }
   .sprint .option { font-size: 22px; padding: .8rem .9rem; align-items: center; }
 
+  /* Typed answers: the box in Practice, and the one-question-at-a-time paper */
+  #typed-form { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+  #typed-form[hidden] { display: none; }
+  #typed-answer {
+    flex: 1 1 12rem; min-width: 0; cursor: text; font-size: 20px; padding: .6rem .9rem;
+    background: var(--bg); border-radius: 8px;
+  }
+  #typed-answer:disabled { color: var(--muted); opacity: 1; }
+  #typed-message { flex-basis: 100%; margin: 0; font-size: 15px; min-height: 1.55em; }
+  .typed #qtext { font-size: 22px; line-height: 1.5; min-height: 5rem; }
+  .typed #typed-message { margin-top: .75rem; }
+  /* The minute, burning down. It moves in small steps with the clock. */
+  .fuse { height: 3px; border-radius: 2px; background: var(--panel-edge); margin-bottom: 1.5rem; overflow: hidden; }
+  .fuse i { display: block; height: 100%; background: var(--accent); }
+  .sheet .detail { font-size: 15px; }
+  .sheet .detail p { margin: .5rem 0 0; }
+
   /* Score-per-sitting line on the Stats tab. One series, so no legend: the
      panel heading says what is plotted, and every point is a row of the Test
      history table. Grid and axis text stay recessive; only the line is loud. */
@@ -209,6 +226,7 @@
     font-family: var(--sans); font-size: 14px; color: var(--muted);
     border-top: 1px solid var(--panel-edge); margin-top: 1.5rem; padding-top: 1.25rem;
   }
+  .selfgrade[hidden] { display: none; }
   .selfgrade .done { color: var(--muted); }
   .selfgrade .done b { font-weight: 400; color: var(--ink); }
 
@@ -325,12 +343,14 @@
 <script src="questions/questions-flow-sequences.js"></script>
 <script src="questions/questions-quant-oa.js"></script>
 <script src="questions/questions-wincent.js"></script>
+<script src="questions/questions-five-rings.js"></script>
 
 <!-- App. store.js and app.js before the views, which register themselves. -->
 <script src="store.js"></script>
 <script src="app.js"></script>
 <script src="view-practice.js"></script>
 <script src="view-interview.js"></script>
+<script src="view-typed.js"></script>
 <script src="view-test.js"></script>
 <script src="view-stats.js"></script>
 <script src="view-bank.js"></script>

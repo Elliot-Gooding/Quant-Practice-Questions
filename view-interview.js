@@ -547,6 +547,7 @@ const QInterview = (function () {
 
   return {
     row, start, resume, unmount, inProgress, onKey,
+    leaveMessage: "A mock interview is in progress. Leave and abandon it?",
     // for tests.html
     state: () => ({ stage, run }),
     finish: () => finish(true),
