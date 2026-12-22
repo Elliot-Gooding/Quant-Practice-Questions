@@ -560,6 +560,34 @@ const QValidate = (function () {
     return v;
   }
 
+  /* Every sum written out in a piece of working, checked. Each $...$ is split at
+     its = and ≈ signs, and wherever both sides are plain numbers they have to
+     agree: exactly across an "=", and to the last figure shown across an "≈".
+     Anything with a letter, a \\log or a \\binom in it is left alone.
+     Returns { checked, wrong: [text] }.                                         */
+  function shownSums(html) {
+    const wrong = [];
+    let checked = 0;
+    const plain = side => {
+      const t = side.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, "(($1)/($2))").replace(/\\times/g, "*").replace(/\\div/g, "/")
+        .replace(/\\sqrt\{(\d+)\}/g, "sqrt($1)").replace(/\s/g, "");
+      return /^[-+*/^().\d]+$|^sqrt\(\d+\)$/.test(t) && /\d/.test(t) ? t : null;
+    };
+    for (const m of String(html).matchAll(/\$([^$]+)\$/g)) {
+      const sides = m[1].split(/(=|\\approx)/);
+      for (let i = 0; i + 2 < sides.length; i += 2) {
+        const left = plain(sides[i]), right = plain(sides[i + 2]);
+        if (left === null || right === null) continue;
+        checked++;
+        const a = evalExpr(left), b = evalExpr(right);
+        const places = (/\.(\d+)$/.exec(right) || ["", ""])[1].length;
+        const slack = sides[i + 1] === "=" ? 1e-7 : 0.5000001 * Math.pow(10, -places);
+        if (!(Math.abs(a - b) <= slack)) wrong.push(m[1]);
+      }
+    }
+    return { checked, wrong };
+  }
+
   const STEP_WORDS = [["nearest integer", 1], ["1 decimal place", 0.1], ["2 decimal places", 0.01], ["3 decimal places", 0.001]];
 
   /* Everything wrong with one generated typed question. */
@@ -581,6 +609,9 @@ const QValidate = (function () {
       const lands = /<b>(-?[\d.]+)<\/b>/.exec(q.solution || "");
       if (!lands || !counts(Number(lands[1])))
         out.push(label + ": the working ends on " + (lands ? lands[1] : "nothing") + ", which would be marked wrong");
+      const sums = shownSums(q.solution);
+      if (!sums.checked) out.push(label + ": the working shows no sums");
+      for (const text of sums.wrong) out.push(label + ": the working says " + text + ", which is not true");
       const said = STEP_WORDS.filter(w => q.question.indexOf(w[0]) !== -1)[0];
       if (said ? said[1] !== n.unit : !(n.unit === 1 && Number.isInteger(n.value)))
         out.push(label + ": the precision asked for is not the one it is marked to");
@@ -768,7 +799,7 @@ const QValidate = (function () {
       q.answer >= 0 && q.answer < q.options.length;
   }
 
-  return { validate, scanDelimiters, checkGenerated, checkTypedGenerated, checkGenerator, evalCheck, evalExpr,
+  return { validate, scanDelimiters, checkGenerated, checkTypedGenerated, checkGenerator, evalCheck, evalExpr, shownSums,
     sequenceFamilies: () => Object.keys(SEQUENCE_RULES), ERROR, WARN };
 })();
 

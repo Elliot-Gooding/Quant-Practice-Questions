@@ -173,6 +173,15 @@
   .typed #typed-message { margin-top: .75rem; }
   .typed .to { color: var(--muted); font-size: .8em; margin-left: .5rem; }
   .typed.working .yours { font-size: 18px; margin: 0; }
+  /* Working, one step at a time, under the formula it uses */
+  .route .formula { margin: 0 0 1rem; padding: .7rem .9rem; border-left: 2px solid var(--accent); background: var(--bg); border-radius: 0 6px 6px 0; }
+  .route .formula .label { display: block; margin-bottom: .25rem; }
+  .route .formula .one { display: block; }
+  .route ol { margin: 0 0 1rem; padding-left: 1.5rem; }
+  .route li { margin-top: .55rem; }
+  .route li::marker { color: var(--muted); font-size: .85em; }
+  .route .subtle { display: block; margin-top: .35rem; font-size: 14px; }
+  .typed .route { font-size: 17px; }
   /* The minute, burning down. It moves in small steps with the clock. */
   .fuse { height: 3px; border-radius: 2px; background: var(--panel-edge); margin-bottom: 1.5rem; overflow: hidden; }
   .fuse i { display: block; height: 100%; background: var(--accent); }

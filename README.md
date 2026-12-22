@@ -349,10 +349,12 @@ two of every kind, with new numbers every sitting:
 | square root | `√1280` | 1 decimal place |
 | small powers | `0.85^4` | 2 decimal places |
 
-After every answer it stops the clock and shows the quickest route, with the
-rounding you would do in your head. `gen-finish.js` makes the questions, and
-`validate.js` works each one out again and checks that the rounded route lands
-close enough to be marked right. The Stats tab shows which kind is slowest. When
+After every answer it stops the clock and shows the quickest route: the formula
+it uses, then one step at a time, down to a number times a single digit, with
+the rounding you would do in your head. `gen-finish.js` makes the questions.
+`validate.js` works each one out again, checks that the rounded route lands
+close enough to be marked right, and checks that every sum written in the
+working is true. The Stats tab shows which kind is slowest. When
 40 seconds is comfortable, bring `secondsPerQuestion` down in `formats.js`, and
 `timeLimitSec` with it.
 
