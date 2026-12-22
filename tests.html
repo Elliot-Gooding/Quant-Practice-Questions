@@ -31,6 +31,7 @@
 <script src="formats.js"></script>
 <script src="gen-arithmetic.js"></script>
 <script src="gen-sequences.js"></script>
+<script src="gen-finish.js"></script>
 <script src="questions/questions.js"></script>
 <script src="questions/questions-maven.js"></script>
 <script src="questions/questions-flow-arithmetic.js"></script>
@@ -1193,6 +1194,75 @@ function typedTests() {
   }
 }
 
+/* ==========================================================================
+   THE LAST-STEP DRILL
+   ========================================================================== */
+
+function drillTests() {
+  section("last-step drill");
+  const $ = s => document.querySelector(s);
+  const fmt = QFormats.get("last-steps"), g = QGenerators.get(fmt.generator);
+
+  check("the checking parser reads sums",
+    ["2+3*4", "(2+3)*4", "2^3^2", "-2^2", "12*11/2/365", "sqrt(16)+ln(exp(2))", "10^-1"].map(QValidate.evalExpr)
+      .map(v => Number(v.toFixed(9))), [14, 20, 512, -4, 0.180821918, 6, 0.1]);
+
+  const kinds = {}, faults = [];
+  for (let p = 0; p < 100; p++) for (const q of g.make(fmt.questionCount)) {
+    kinds[q.breakdown] = (kinds[q.breakdown] || 0) + 1;
+    faults.push(...QValidate.checkTypedGenerated(q));
+  }
+  check("a hundred drills re-mark clean", faults.slice(0, 3), []);
+  check("ten kinds, two of each in a drill", Object.values(kinds), Array(10).fill(200));
+
+  const good = g.make(1)[0];
+  const broken = over => QValidate.checkTypedGenerated(Object.assign({}, good, over)).length > 0;
+  check("a wrong key is caught", broken({ numeric: { value: good.numeric.value + 3 * good.numeric.unit, unit: good.numeric.unit } }), true);
+  check("a route that lands too far out is caught", broken({ solution: "<p>That gives <b>123456</b>.</p>" }), true);
+  check("the wrong precision in the question is caught", broken({ question: "$1$ to 3 decimal places" }), true);
+
+  const realConfirm = window.confirm;
+  window.confirm = () => true;
+  try {
+    QStore.reset();
+    QApp.go("test", { force: true });
+    $('[data-start="last-steps"]').click();
+    const run = () => QTyped.state().run, stage = () => QTyped.state().stage;
+    const q = () => run().made.get(run().items[run().cursor].qid);
+    const send = text => { $("#typed-answer").value = text;
+      $("#typed-form").dispatchEvent(new Event("submit", { cancelable: true })); };
+    const key = (k, repeat) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, repeat: !!repeat, bubbles: true }));
+
+    send(String(q().numeric.value));
+    check("saving shows the working instead of moving on",
+      [stage(), run().cursor, /Right\./.test($(".yours").textContent), !!$(".reveal.open")], ["working", 0, true, true]);
+    run().openedAt -= 600000; QTyped.tick();
+    check("the clock is stopped meanwhile", [stage(), run().cursor], ["working", 0]);
+    key("Enter", true);
+    check("a held Enter does not skip the working", stage(), "working");
+    key("Enter");
+    check("Enter goes on, with a fresh clock", [stage(), run().cursor, $("#countdown").textContent], ["running", 1, "0:40"]);
+
+    $("#typed-answer").value = String(q().numeric.value);
+    run().openedAt -= 40000; QTyped.tick();
+    check("running out of time shows the working too",
+      [stage(), run().cursor, /Out of time.*would have been right/.test($(".yours").textContent.replace(/\s+/g, " "))], ["working", 1, true]);
+    check("leaving part way asks first", typeof QTyped.leaveMessage === "string" && QTyped.inProgress(), true);
+    $("#typed-end").click();
+    const t = QStore.tests().slice(-1)[0];
+    check("the drill is stored as generated", [t.formatId, t.score, t.max, t.generated], ["last-steps", 1, 20, true]);
+    check("its questions are not added to the history", QStore.attemptedIds().size, 0);
+    check("the results can still show them", document.querySelectorAll("#view details").length, 2);
+    QApp.go("stats", { force: true });
+    check("and it has a panel on the Stats tab", !!$('[data-paper="last-steps"]'), true);
+    QApp.go("test", { force: true });
+    $("#typed-again").click();
+  } finally {
+    window.confirm = realConfirm;
+    QStore.reset();
+  }
+}
+
 function formatCheckTests() {
   section("format checks");
   check("malformed format fields are refused", (() => {
@@ -1220,6 +1290,7 @@ window.addEventListener("load", () => {
     sprintTests();
     interviewTests();
     typedTests();
+    drillTests();
     drawTests();
     generatorTests();
     dashboardTests();

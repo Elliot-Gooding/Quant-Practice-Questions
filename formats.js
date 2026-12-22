@@ -46,11 +46,13 @@
    A TYPED format is a paper whose answers are typed numbers, with a separate
    clock for each question instead of one for the paper (view-typed.js):
 
-     typed          { secondsPerQuestion }. The clock restarts on every
+     typed          { secondsPerQuestion, showWorking }. The clock restarts on every
                     question; time left over is not carried forward, and an
                     answer typed but not saved when it runs out is lost.
                     timeLimitSec must equal questionCount x secondsPerQuestion.
                     optionCount, navigation and allowFlagging are not used.
+                    showWorking makes it a drill: after each answer it stops
+                    the clock and shows the quickest route before moving on.
      sheet          optional HTML; facts to learn, folded away on the start
                     screen.
    ========================================================================== */
@@ -246,6 +248,29 @@ QFormats.add([
       <p>Primes: 25 below 100, 168 below 1000, 1229 below 10,000; otherwise about $\\frac{n}{\\ln n - 1}$.</p>
       <p>One die: mean 3.5, variance $\\frac{35}{12}$. Within 1, 2, 3 standard deviations: 68%, 95%, 99.7%.
         Average distance of a normal from its mean: $0.8\\sigma$.</p>`,
+  },
+
+  /* ------------------------------------------------------------------------
+     LAST STEPS — a drill, not a firm's paper. For when you can see the method
+     and run out of time landing the number. A minute has to cover reading,
+     spotting the method and working it out, so 40 seconds is a generous share
+     for this part; bring secondsPerQuestion (and timeLimitSec, 20 times it)
+     down to 25 or so as it gets comfortable.
+     --------------------------------------------------------------------- */
+
+  {
+    id: "last-steps",
+    name: "Finish the sum — last-step drill",
+    questionCount: 20,
+    timeLimitSec: 20 * 40,
+    typed: { secondsPerQuestion: 40, showWorking: true },
+    marking: { correct: 1, incorrect: 0, skipped: 0 },
+    generator: "last-step",
+    note: `The method is done; land the number. Two each of: two-digit products, ratios near 1,
+      pairs over 365, card fractions, awkward divisions, multiples of constants, undoing
+      logs, powers of $e$, square roots and small powers. The quickest route is shown after
+      every answer, with the clock stopped. Only the two-digit products have to be exact, so
+      round hard everywhere else.`,
   },
 
   /* ------------------------------------------------------------------------

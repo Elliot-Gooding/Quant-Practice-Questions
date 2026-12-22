@@ -522,6 +522,77 @@ const QValidate = (function () {
     return out;
   }
 
+  /* ---- Re-marking generated typed questions ------------------------------------
+
+     check = { expr } holds the sum as plain text. It is worked out again here by
+     a small parser of its own: + - * / ^, brackets, sqrt, exp and ln.          */
+
+  function evalExpr(text) {
+    let i = 0;
+    const s = String(text).replace(/\s/g, "");
+    const eat = ch => s[i] === ch ? (i++, true) : false;
+    function atom() {
+      if (eat("(")) { const v = sum(); if (!eat(")")) throw new Error("missing ) in " + text); return v; }
+      const fn = /^(sqrt|exp|ln)\(/.exec(s.slice(i));
+      if (fn) {
+        i += fn[0].length;
+        const v = sum();
+        if (!eat(")")) throw new Error("missing ) in " + text);
+        return fn[1] === "sqrt" ? Math.sqrt(v) : fn[1] === "exp" ? Math.exp(v) : Math.log(v);
+      }
+      const m = /^\d+(\.\d+)?/.exec(s.slice(i));
+      if (!m) throw new Error("cannot read \"" + text + "\" at " + s.slice(i));
+      i += m[0].length;
+      return Number(m[0]);
+    }
+    function signed() { return eat("-") ? -signed() : power(); }
+    function power() { const v = atom(); return eat("^") ? Math.pow(v, signed()) : v; }
+    function term() {
+      let v = signed();
+      for (;;) { if (eat("*")) v *= signed(); else if (eat("/")) v /= signed(); else return v; }
+    }
+    function sum() {
+      let v = term();
+      for (;;) { if (eat("+")) v += term(); else if (eat("-")) v -= term(); else return v; }
+    }
+    const v = sum();
+    if (i !== s.length) throw new Error("cannot read \"" + text + "\" past " + s.slice(0, i));
+    return v;
+  }
+
+  const STEP_WORDS = [["nearest integer", 1], ["1 decimal place", 0.1], ["2 decimal places", 0.01], ["3 decimal places", 0.001]];
+
+  /* Everything wrong with one generated typed question. */
+  function checkTypedGenerated(q) {
+    const out = [];
+    try {
+      if (!q || !q.id || !q.question || !q.category) return ["missing id, question or category"];
+      const n = q.numeric;
+      if (!n || !Number.isFinite(n.value) || !(n.unit > 0)) return ["no { value, unit } to mark it with"];
+      if (!q.check || !q.check.expr) return ["no check record to re-mark it with"];
+      const label = q.check.expr;
+      const truth = evalExpr(label);
+      const counts = v => Number.isFinite(v) && Math.abs(v - truth) < n.unit * (1 - 1e-9);
+      if (Math.abs(truth - n.value) > 1e-9 * Math.max(1, Math.abs(truth)))
+        out.push(label + " is " + truth + ", not the keyed " + n.value);
+      if (!counts(Number(String(q.shortAnswer).split(" ")[0])))
+        out.push(label + ": the answer shown, " + q.shortAnswer + ", would be marked wrong");
+      // The rounded route in the solution has to land close enough to count.
+      const lands = /<b>(-?[\d.]+)<\/b>/.exec(q.solution || "");
+      if (!lands || !counts(Number(lands[1])))
+        out.push(label + ": the working ends on " + (lands ? lands[1] : "nothing") + ", which would be marked wrong");
+      const said = STEP_WORDS.filter(w => q.question.indexOf(w[0]) !== -1)[0];
+      if (said ? said[1] !== n.unit : !(n.unit === 1 && Number.isInteger(n.value)))
+        out.push(label + ": the precision asked for is not the one it is marked to");
+      for (const text of [q.question, q.solution])
+        if (scanDelimiters(text).dangling) out.push(label + ": " + scanDelimiters(text).dangling);
+      if (/NaN|undefined|null/.test(q.question + q.solution)) out.push(label + ": a number is missing from the text");
+    } catch (e) {
+      out.push(e.message);
+    }
+    return out;
+  }
+
   /* Make `papers` papers with a format's generator and re-mark every question. */
   function checkGenerator(generator, format, papers) {
     const issues = [];
@@ -533,7 +604,7 @@ const QValidate = (function () {
       if (new Set(paper.map(q => q.id)).size !== paper.length) issues.push("repeated a question id within a paper");
       for (const q of paper) {
         sampled++;
-        for (const message of checkGenerated(q, format.optionCount))
+        for (const message of format.typed ? checkTypedGenerated(q) : checkGenerated(q, format.optionCount))
           if (issues.length < 20) issues.push(message);
       }
     }
@@ -697,7 +768,7 @@ const QValidate = (function () {
       q.answer >= 0 && q.answer < q.options.length;
   }
 
-  return { validate, scanDelimiters, checkGenerated, checkGenerator, evalCheck,
+  return { validate, scanDelimiters, checkGenerated, checkTypedGenerated, checkGenerator, evalCheck, evalExpr,
     sequenceFamilies: () => Object.keys(SEQUENCE_RULES), ERROR, WARN };
 })();
 

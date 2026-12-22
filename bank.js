@@ -307,7 +307,6 @@ const QFormats = (function () {
       if (!f.typed || !(f.typed.secondsPerQuestion > 0)) return "typed.secondsPerQuestion must be a positive number";
       if (f.timeLimitSec !== f.questionCount * f.typed.secondsPerQuestion)
         return "timeLimitSec must be questionCount x typed.secondsPerQuestion";
-      if (f.generator !== undefined) return "a typed format cannot also name a generator";
     }
     else if (!(f.optionCount >= 2)) return "optionCount must be at least 2";
     if (!f.marking || typeof f.marking !== "object") return "no marking object";
@@ -368,7 +367,10 @@ const QFormats = (function () {
              category, question, options, answer, solution ...). `rand` is an
              optional () => [0,1) source so a paper can be reproduced.
 
-   Each generated question also carries
+   A generator for a TYPED format (gen-finish.js) makes typed questions instead:
+   numeric, shortAnswer and solution, with check = { expr } to work out again.
+
+   Each multiple-choice question also carries
      check   { expr, value, options } — the sum as plain text, the keyed value,
              and each option's value, so an independent evaluator can re-mark
              it. validate.js and tests.html both do exactly that.
