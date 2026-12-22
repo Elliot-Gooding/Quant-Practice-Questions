@@ -61,7 +61,7 @@ const QTyped = (function () {
           ${m.correct > 0 ? "+" + m.correct : m.correct} correct, ${m.incorrect} wrong, ${m.skipped} skipped &middot;
           forward only
         </p>
-        ${f.note ? `<p class="subtle">${f.note}</p>` : ""}
+        ${QApp.aboutNote(f)}
         ${f.sheet ? `<details class="sheet"><summary class="subtle">Numbers and shortcuts to know cold</summary>
           <div class="detail">${f.sheet}</div></details>` : ""}
         <p class="subtle">${generated ? (ready
@@ -256,6 +256,7 @@ const QTyped = (function () {
 
     stage = "results";
     render();
+    QApp.toTop();
   }
 
   /* ---- Rendering ------------------------------------------------------------------------ */
@@ -267,22 +268,45 @@ const QTyped = (function () {
     else if (stage === "results") renderResults();
   }
 
+  /* The next question on the same form. Replacing the box would close a phone's
+     keyboard, and a page may not open it again by itself when the clock, not a
+     tap, has moved things on. */
+  function nextOnForm(q) {
+    const node = box();
+    if (!node || !root.querySelector("#typed-count")) return false;
+    root.querySelector("#typed-count").textContent = place();
+    root.querySelector("#qtext").innerHTML = q.question;
+    root.querySelector("#typed-message").textContent = "";
+    node.value = "";
+    return true;
+  }
+
+  const place = () => `Question ${run.cursor + 1} of ${run.items.length}`;
+
   function renderRunning() {
     const q = find(current().qid);
+    if (nextOnForm(q)) {
+      QApp.renderMath(root.querySelector("#qtext"));
+      paintClock();
+      QApp.toTop();
+      box().focus();
+      return;
+    }
     root.innerHTML = `
-      <div class="controls">
-        <span>${format.name}</span>
+      <div class="controls testbar">
+        <span class="long">${format.name}</span>
         <span class="spacer"></span>
-        <span>Question ${run.cursor + 1} of ${run.items.length}</span>
+        <span id="typed-count">${place()}</span>
         <span id="countdown" class="timer"></span>
       </div>
       <div class="panel typed">
         <div class="fuse"><i id="fuse"></i></div>
         <div id="qtext">${q.question}</div>
         <form id="typed-form" autocomplete="off">
-          <input id="typed-answer" type="text" inputmode="text" autocomplete="off" autocapitalize="off"
+          <input id="typed-answer" type="text" inputmode="decimal" enterkeyhint="go" autocomplete="off" autocapitalize="off"
             spellcheck="false" aria-label="Your answer" placeholder="your answer">
-          <button type="submit" class="primary">Save and proceed</button>
+          <button type="submit" class="primary">Save<span class="long"> and proceed</span></button>
+          ${QApp.padKeys()}
         </form>
         <p id="typed-message" class="warnc" role="status"></p>
       </div>
@@ -291,6 +315,7 @@ const QTyped = (function () {
         <button id="typed-end" class="right">End the test now</button>
       </nav>`;
     QApp.renderMath(root.querySelector("#qtext"));
+    QApp.wirePad(root.querySelector("#typed-form"), box());
     root.querySelector("#typed-form").addEventListener("submit", e => { e.preventDefault(); save(); });
     root.querySelector("#typed-skip").addEventListener("click", skip);
     root.querySelector("#typed-end").addEventListener("click", () => {
@@ -298,18 +323,19 @@ const QTyped = (function () {
       if (window.confirm("End the test with " + left + " question(s) unanswered?")) finish();
     });
     paintClock();
+    QApp.toTop();
     box().focus();
-    QApp.setStatus("<kbd>Enter</kbd> saves and moves on. Decimals, fractions such as 5/36 and 3.2e7 are all read.");
+    QApp.setStatus("<span class=\"keys\"><kbd>Enter</kbd> saves and moves on. </span>Decimals, fractions such as 5/36 and 3.2e7 are all read.");
   }
 
   function renderWorking() {
     const item = current(), q = find(item.qid), outcome = outcomeOf(item);
     const last = run.cursor === run.items.length - 1;
     root.innerHTML = `
-      <div class="controls">
-        <span>${format.name}</span>
+      <div class="controls testbar">
+        <span class="long">${format.name}</span>
         <span class="spacer"></span>
-        <span>Question ${run.cursor + 1} of ${run.items.length}</span>
+        <span>${place()}</span>
         <span class="timer">${QApp.fmtMs(item.timeMs)}</span>
       </div>
       <div class="panel typed working">
@@ -323,13 +349,14 @@ const QTyped = (function () {
           Answer: ${q.shortAnswer}</p>
         <section class="reveal open"><div class="label">Quickest route, step by step</div><div>${q.solution}</div></section>
       </div>
-      <nav class="actions">
+      <nav class="actions dock">
         <button id="typed-next" class="primary">${last ? "See the results" : "Next question"} <kbd>Enter</kbd></button>
-        ${last ? "" : `<button id="typed-end" class="right">End the drill now</button>`}
+        ${last ? "" : `<button id="typed-end" class="right">End the drill<span class="long"> now</span></button>`}
       </nav>`;
     QApp.renderMath(root.querySelector(".typed"));
     root.querySelector("#typed-next").addEventListener("click", next);
-    root.querySelector("#typed-next").focus();
+    root.querySelector("#typed-next").focus({ preventScroll: QApp.phone() });
+    QApp.toTop();
     const end = root.querySelector("#typed-end");
     if (end) end.addEventListener("click", finish);
     QApp.setStatus("The clock is stopped. Take as long as you like over the working.");
@@ -356,9 +383,9 @@ const QTyped = (function () {
           <td class="num">${item.reached ? q.shortAnswer.split(" (")[0] : "—"}</td>
           <td class="num">${item.reached ? QApp.fmtMs(item.timeMs) : "—"}</td>
         </tr>
-        ${item.reached ? `<tr><td></td><td colspan="4">
+        ${item.reached ? `<tr class="more"><td></td><td colspan="4">
           <details>
-            <summary class="subtle">${kindOf(q)} — show the question and solution</summary>
+            <summary class="subtle">${kindOf(q)} — show<span class="long"> the question and</span> solution</summary>
             <div class="detail">
               <div class="qtext">${q.question}</div>
               <section class="reveal"><div class="label">Answer</div>${q.shortAnswer}</section>
@@ -384,7 +411,7 @@ const QTyped = (function () {
       </div>
       ${kindPanel()}
       <div class="panel">
-        <table>
+        <table class="rows results typed-results">
           <thead><tr><th class="num">#</th><th>result</th><th class="num">you</th>
             <th class="num">answer</th><th class="num">time</th></tr></thead>
           <tbody>${rows}</tbody>
