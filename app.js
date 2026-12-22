@@ -64,6 +64,7 @@ const QApp = (function () {
     root().innerHTML = "";
     renderTabs();
     view.mount(root());
+    toTop();
 
     if (currentHash() !== view.name) {
       suppressHashChange = true;
@@ -144,6 +145,70 @@ const QApp = (function () {
     } catch (e) {
       /* A malformed expression should never take the page down. */
     }
+    fitMath(node);
+  }
+
+  /* ---- Small screens ------------------------------------------------------- */
+
+  /* The same query as the phone block in index.html. Only for the few things
+     CSS cannot do; layout belongs there. */
+  const PHONE = "(max-width: 640px), (max-height: 480px) and (pointer: coarse)";
+  const phone = () => window.matchMedia(PHONE).matches;
+
+  /* KaTeX never breaks inside a fraction or a bracket, so a long formula can be
+     wider than a phone. Mark the ones that are, and the stylesheet lets them
+     scroll sideways on their own. Text that is hidden has no width to measure,
+     so call this again when a hint, a solution or a <details> is opened. */
+  function fitMath(node) {
+    if (!node) return;
+    const inline = [...node.querySelectorAll(".katex")].filter(k => !k.closest(".katex-display"));
+    for (const k of inline) k.classList.remove("wide");
+    const wide = inline.filter(k => {
+      let box = k.parentElement;
+      while (box && getComputedStyle(box).display.startsWith("inline")) box = box.parentElement;
+      if (!box || !box.clientWidth) return false;
+      const css = getComputedStyle(box);
+      const room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      return [...k.querySelectorAll(".base")].some(b => b.offsetWidth > room + 1);
+    });
+    for (const k of wide) k.classList.add("wide");
+  }
+
+  /* Bring a new question or screen into view from its top. After a long
+     solution the page is scrolled well down, and the next question would
+     otherwise open somewhere in its middle. */
+  function toTop() {
+    const node = root();
+    if (node && node.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+  }
+
+  /* Draw the same screen again without losing the reader's place. */
+  function inPlace(draw) {
+    const y = window.scrollY;
+    draw();
+    if (window.scrollY !== y) window.scrollTo(0, y);
+  }
+
+  /* A phone's number pad has digits and a point, and nothing else an answer may
+     need. These keys sit above it; the stylesheet hides them where there is a
+     real keyboard. */
+  const PAD_KEYS = [["-", "\u2212", "minus"], ["/", "/", "over, for a fraction"], ["e", "\u00d710\u207f", "times ten to the power"]];
+
+  function padKeys() {
+    return `<div class="padkeys">${PAD_KEYS.map(([ch, face, name]) =>
+      `<button type="button" data-pad="${ch}" aria-label="${name}">${face}</button>`).join("")}</div>`;
+  }
+
+  function wirePad(form, input) {
+    // Pressing a button would take the focus, and the on-screen keyboard would
+    // drop and come back. Leave the focus where it is.
+    form.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });
+    for (const button of form.querySelectorAll("[data-pad]"))
+      button.addEventListener("click", () => {
+        if (input.disabled) return;
+        input.focus();
+        input.setRangeText(button.dataset.pad, input.selectionStart, input.selectionEnd, "end");
+      });
   }
 
   function setStatus(html) {
@@ -158,6 +223,15 @@ const QApp = (function () {
 
   function difficultyName(d) {
     return DIFFICULTY_NAMES[d] || (d ? String(d) : "");
+  }
+
+  /* The small print of a test format on the start screen. Written out where
+     there is room; on a phone it is folded, or finding the paper you want
+     means scrolling past every other paper's notes. */
+  function aboutNote(f) {
+    return f.note ? `<details class="about"${phone() ? "" : " open"}>
+      <summary class="subtle">About this ${f.interview ? "interview" : "paper"}</summary>
+      <p class="subtle">${f.note}</p></details>` : "";
   }
 
   /* Metadata line above a question: category, difficulty, tags, source. */
@@ -202,6 +276,14 @@ const QApp = (function () {
   function start() {
     started = true;
     window.addEventListener("hashchange", onHashChange);
+    // Turning the phone changes what fits; opening a <details> reveals maths
+    // that could not be measured while it was folded away.
+    let resizing = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizing);
+      resizing = setTimeout(() => fitMath(root()), 150);
+    });
+    document.addEventListener("toggle", e => { if (e.target.open) fitMath(e.target); }, true);
     document.addEventListener("keydown", onKeyDown);
     // KaTeX is loaded with defer, so it has not run yet at the point this
     // inline call is made. Wait for DOMContentLoaded, which fires after
@@ -215,7 +297,8 @@ const QApp = (function () {
   return {
     register, go, refresh, start, setStatus,
     fmtClock, fmtMs, pct, renderMath, katexReady,
-    difficultyName, metaLine, shuffle, mulberry32, escapeHtml,
+    phone, fitMath, toTop, inPlace, padKeys, wirePad,
+    difficultyName, metaLine, aboutNote, shuffle, mulberry32, escapeHtml,
     DIFFICULTY_NAMES,
     views: () => views,
   };

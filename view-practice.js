@@ -44,12 +44,14 @@ QApp.register((function () {
     mode = QStore.prefs().mode || "random";
 
     root.innerHTML = `
-      <div class="controls">
+      <div class="controls filters" id="filters">
         <select id="mode" aria-label="Practice mode">
           <option value="random">random</option>
           <option value="sequential">in order</option>
           <option value="review">review mistakes</option>
         </select>
+        <button type="button" id="filters-btn" aria-expanded="false" aria-controls="more-filters">Filters</button>
+        <div class="more" id="more-filters">
         <select id="category" aria-label="Category"></select>
         <select id="difficulty" aria-label="Difficulty">
           <option value="">any difficulty</option>
@@ -58,15 +60,17 @@ QApp.register((function () {
           <option value="3">hard</option>
         </select>
         <select id="tag" aria-label="Tag" hidden></select>
+        </div>
       </div>
 
       <div class="panel">
         <div id="question"></div>
         <ul class="options" id="options" hidden></ul>
         <form id="typed-form" autocomplete="off" hidden>
-          <input id="typed-answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+          <input id="typed-answer" type="text" inputmode="decimal" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false"
             aria-label="Your answer" placeholder="your answer">
           <button type="submit" id="typed-check">Check</button>
+          ${QApp.padKeys()}
           <p id="typed-message" role="status"></p>
         </form>
 
@@ -83,15 +87,15 @@ QApp.register((function () {
         <div class="selfgrade" id="selfgrade" hidden></div>
       </div>
 
-      <nav class="actions">
+      <nav class="actions dock">
         <button id="prev-btn" hidden>Previous</button>
-        <button id="hint-btn">Show hint</button>
-        <button id="solution-btn">Show solution</button>
+        <button id="hint-btn"></button>
+        <button id="solution-btn"></button>
         <button id="next-btn" class="primary right">Next question</button>
       </nav>`;
 
     el = {};
-    for (const id of ["mode", "category", "difficulty", "tag", "question", "options",
+    for (const id of ["filters", "filters-btn", "mode", "category", "difficulty", "tag", "question", "options",
                       "typed-form", "typed-answer", "typed-check", "typed-message",
                       "hint", "solution", "selfgrade", "prev-btn", "hint-btn",
                       "solution-btn", "next-btn"])
@@ -116,6 +120,12 @@ QApp.register((function () {
         restart();
       });
 
+    el["filters-btn"].addEventListener("click", () => {
+      const open = el.filters.classList.toggle("open");
+      el["filters-btn"].setAttribute("aria-expanded", String(open));
+    });
+
+    QApp.wirePad(el["typed-form"], el["typed-answer"]);
     el["typed-form"].addEventListener("submit", e => { e.preventDefault(); answerTyped(); });
     el["next-btn"].addEventListener("click", next);
     el["prev-btn"].addEventListener("click", prev);
@@ -144,6 +154,12 @@ QApp.register((function () {
 
   /* ---- Pool and ordering ---------------------------------------------------- */
 
+  /* On a phone the filters are folded away, so the button says how many are on. */
+  function labelFilters() {
+    const on = ["category", "difficulty", "tag"].filter(key => el[key].value).length;
+    el["filters-btn"].textContent = on ? `Filters (${on})` : "Filters";
+  }
+
   function filters() {
     return {
       category: el.category.value,
@@ -163,6 +179,7 @@ QApp.register((function () {
     flush();
     seen = new Set();
     order = pool();
+    labelFilters();
 
     if (mode === "sequential") {
       index = Math.min(QStore.getCursor(filters()), Math.max(0, order.length - 1));
@@ -171,7 +188,7 @@ QApp.register((function () {
       showAt(index);
     } else {
       el["prev-btn"].hidden = true;
-      el["next-btn"].textContent = "Next question";
+      el["next-btn"].innerHTML = `Next<span class="long"> question</span>`;
       next();
     }
   }
@@ -265,6 +282,13 @@ QApp.register((function () {
     section.classList.remove("open");
   }
 
+  /* "Show hint", or on a phone, where there is no room for the verb, "Hint". */
+  function labelReveal(name, open) {
+    const button = el[name + "-btn"];
+    button.innerHTML = `<span class="long">${open ? "Hide" : "Show"} </span><span class="cap">${name}</span>`;
+    button.setAttribute("aria-expanded", String(open));
+  }
+
   function show(q) {
     flush();
     current = q;
@@ -274,9 +298,9 @@ QApp.register((function () {
     setReveal(el.hint, q.hint || "");
     setReveal(el.solution, q.solution || "");
     el["hint-btn"].disabled = !q.hint;
-    el["hint-btn"].textContent = "Show hint";
+    labelReveal("hint", false);
     el["solution-btn"].disabled = !q.solution;
-    el["solution-btn"].textContent = "Show solution";
+    labelReveal("solution", false);
     el.selfgrade.hidden = true;
     el.selfgrade.innerHTML = "";
 
@@ -290,6 +314,7 @@ QApp.register((function () {
 
     updateStatus();
     startTimer();
+    QApp.toTop();
   }
 
   function showAt(i) {
@@ -313,6 +338,8 @@ QApp.register((function () {
     el["typed-form"].hidden = true;
     setReveal(el.hint, "");
     setReveal(el.solution, "");
+    labelReveal("hint", false);
+    labelReveal("solution", false);
     el.selfgrade.hidden = true;
     el["hint-btn"].disabled = el["solution-btn"].disabled = true;
     updateStatus();
@@ -407,7 +434,8 @@ QApp.register((function () {
   function showHint() {
     if (!current || el["hint-btn"].disabled) return;
     const open = el.hint.classList.toggle("open");
-    el["hint-btn"].textContent = (open ? "Hide " : "Show ") + "hint";
+    labelReveal("hint", open);
+    if (open) QApp.fitMath(el.hint);
     if (open && attempt) attempt.hintUsed = true;
   }
 
@@ -417,8 +445,9 @@ QApp.register((function () {
     if (!current || !current.solution) return;
     const open = toggleable ? el.solution.classList.toggle("open")
                             : (el.solution.classList.add("open"), true);
-    el["solution-btn"].textContent = (open ? "Hide " : "Show ") + "solution";
+    labelReveal("solution", open);
     if (!open) return;
+    QApp.fitMath(el.solution);
 
     // Only a deliberate reveal counts as having looked the answer up; the
     // automatic one after a graded multiple-choice answer does not.
@@ -518,9 +547,9 @@ QApp.register((function () {
     const nav = mode === "sequential" ? `<kbd>&larr;</kbd><kbd>&rarr;</kbd> move, ` : "";
 
     QApp.setStatus(
-      `${where}.  ${done} of ${all.length} attempted in the bank.<br>` +
-      `Keys: ${keys}${typing}${nav}<kbd>n</kbd> next, <kbd>h</kbd> hint, <kbd>s</kbd> solution, ` +
-      `<kbd>g</kbd>/<kbd>m</kbd> self-grade.`);
+      `${where}.  ${done} of ${all.length} attempted in the bank.` +
+      `<span class="keys"><br>Keys: ${keys}${typing}${nav}<kbd>n</kbd> next, <kbd>h</kbd> hint, <kbd>s</kbd> solution, ` +
+      `<kbd>g</kbd>/<kbd>m</kbd> self-grade.</span>`);
   }
 
   /* ---- Keyboard ------------------------------------------------------------------ */

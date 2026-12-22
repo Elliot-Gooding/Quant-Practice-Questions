@@ -22,7 +22,7 @@ QApp.register((function () {
   }
 
   function issueTable(list) {
-    return `<table>
+    return `<table class="issues">
       <thead><tr><th>question</th><th>field</th><th>problem</th></tr></thead>
       <tbody>${list.map(i => `<tr>
         <td>${QApp.escapeHtml(i.id)}</td>
@@ -75,7 +75,7 @@ QApp.register((function () {
 
       <div class="panel">
         <h2>Ready for a paper?</h2>
-        <table>
+        <table class="rows ready">
           <thead><tr>
             <th>format</th><th class="num">options</th>
             <th class="num">eligible</th><th class="num">needs</th><th></th>
@@ -87,9 +87,9 @@ QApp.register((function () {
               const ok = f.interview.blocks.every(b => QBank.interviewProblems(b.level).length > 0);
               return `<tr>
                 <td>${f.name}</td>
-                <td class="num subtle">none</td>
-                <td class="num">${pool.reduce((a, b) => a + b, 0)}</td>
-                <td class="num subtle">${f.interview.blocks.length}</td>
+                <td class="num subtle" data-label="options">none</td>
+                <td class="num" data-label="eligible">${pool.reduce((a, b) => a + b, 0)}</td>
+                <td class="num subtle" data-label="needs">${f.interview.blocks.length}</td>
                 <td class="${ok ? "good" : "warnc"}">${ok
                   ? "ready — " + pool.join(" / ") + " opening problems by level"
                   : "a block has no problems"}</td>
@@ -97,9 +97,9 @@ QApp.register((function () {
             }
             if (f.generator) return `<tr>
               <td>${f.name}</td>
-              <td class="num subtle">${f.typed ? "typed" : f.optionCount}</td>
-              <td class="num subtle">—</td>
-              <td class="num subtle">${f.questionCount}</td>
+              <td class="num subtle" data-label="options">${f.typed ? "typed" : f.optionCount}</td>
+              <td class="num subtle" data-label="eligible">—</td>
+              <td class="num subtle" data-label="needs">${f.questionCount}</td>
               <td class="${QGenerators.get(f.generator) ? "good" : "bad"}">${
                 QGenerators.get(f.generator) ? "generated each sitting" : "generator missing"}</td>
             </tr>`;
@@ -107,9 +107,9 @@ QApp.register((function () {
             const short = Math.max(0, f.questionCount - eligible);
             return `<tr>
               <td>${f.name}</td>
-              <td class="num subtle">${f.typed ? "typed" : f.optionCount}</td>
-              <td class="num">${eligible}</td>
-              <td class="num subtle">${f.questionCount}</td>
+              <td class="num subtle" data-label="options">${f.typed ? "typed" : f.optionCount}</td>
+              <td class="num" data-label="eligible">${eligible}</td>
+              <td class="num subtle" data-label="needs">${f.questionCount}</td>
               <td class="${short ? "warnc" : "good"}">${short ? short + " short" : "ready"}</td>
             </tr>`;
           }).join("")}</tbody>

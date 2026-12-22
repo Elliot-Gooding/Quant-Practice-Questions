@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1b2d">
 <title>Quant practice</title>
 
 <!-- Optional: LaTeX rendering. Works when online; if offline, maths shows as raw $...$ text. -->
@@ -35,6 +36,7 @@
   button, input, select, textarea { font-variant-numeric: inherit; }
 
   html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
   body {
     font-family: var(--sans);
@@ -68,7 +70,7 @@
     color: var(--muted); text-decoration: none;
     padding: 5px 11px; border-radius: 6px; border: 1px solid transparent;
   }
-  .tabs a:hover { color: var(--ink); border-color: var(--panel-edge); }
+  @media (hover: hover) { .tabs a:hover { color: var(--ink); border-color: var(--panel-edge); } }
   .tabs a[aria-current="page"] { color: var(--ink); background: var(--panel); border-color: var(--panel-edge); }
   .tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -85,7 +87,7 @@
     background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 6px;
     padding: 5px 10px; cursor: pointer;
   }
-  select:hover { border-color: var(--muted); }
+  @media (hover: hover) { select:hover { border-color: var(--muted); } }
   select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* The question sits in a single panel */
@@ -121,6 +123,7 @@
   /* Multiple-choice options */
   .options { list-style: none; margin: 1.5rem 0 0; padding: 0; }
   .options li { margin-top: .5rem; }
+  .option .text { min-width: 0; }
   .option {
     display: flex; gap: .75rem; align-items: baseline; width: 100%; text-align: left;
     font-family: var(--sans); font-size: inherit; line-height: 1.5;
@@ -128,7 +131,7 @@
     border: 1px solid var(--panel-edge); border-radius: 8px;
     padding: .65rem .9rem; cursor: pointer;
   }
-  .option:hover:not(:disabled) { border-color: var(--muted); }
+  @media (hover: hover) { .option:hover:not(:disabled) { border-color: var(--muted); } }
   .option .key {
     font-family: var(--sans); font-size: 13px; color: var(--muted);
     border: 1px solid var(--panel-edge); border-radius: 4px;
@@ -221,6 +224,8 @@
   .chart .tip.flip { transform: translate(calc(-100% - 12px), -50%); }
   .chart .tip b { display: block; color: var(--ink); font-size: 14px; }
   .chart .tip span { display: block; }
+  /* Narrow charts: the script places the tip itself, clear of both edges. */
+  .chart .tip.placed { transform: none; }
   table.kinds td.barcell { width: 22%; }
   .paper h2:first-child { margin-top: 0; }
 
@@ -260,13 +265,13 @@
     background: none; border: 1px solid var(--panel-edge); border-radius: 6px;
     padding: 8px 16px; cursor: pointer;
   }
-  button:hover:not(:disabled) { border-color: var(--muted); }
+  @media (hover: hover) { button:hover:not(:disabled) { border-color: var(--muted); } }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button:disabled { color: var(--muted); border-color: var(--panel-edge); cursor: default; opacity: .6; }
   .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .primary:hover:not(:disabled) { filter: brightness(1.08); }
+  @media (hover: hover) { .primary:hover:not(:disabled) { filter: brightness(1.08); } }
   .danger { border-color: #5c2b2b; color: #ffb4b4; }
-  .danger:hover:not(:disabled) { border-color: var(--bad); }
+  @media (hover: hover) { .danger:hover:not(:disabled) { border-color: var(--bad); } }
   nav.actions .right { margin-left: auto; }
 
   footer { margin-top: 3rem; font-family: var(--sans); font-size: 13px; color: var(--muted); }
@@ -331,16 +336,215 @@
   .bar { display: block; height: 4px; border-radius: 2px; background: var(--panel-edge); margin-top: 4px; }
   .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); min-width: 2px; }
 
-  @media (max-width: 480px) {
+  /* Maths wider than the column scrolls inside its own box instead of running
+     off the page. QApp.fitMath() puts .wide on the inline ones that need it. */
+  .katex-display { overflow-x: auto; overflow-y: hidden; padding: .2rem 0; }
+  .katex.wide { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: bottom; padding: .15em 0; }
+
+  /* What an exam's "about this paper" note folds into on a phone. Anywhere
+     wider it is written out, so the summary has nothing to do. */
+  .about > :last-child { margin-bottom: 0; }
+  .about[open] > summary { display: none; }
+  .about > p { margin-top: 0; }
+
+  /* Wrappers that only matter on a phone; elsewhere they are not there. */
+  .filters .more { display: contents; }
+  #filters-btn, .phone-only { display: none; }
+  .run-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+  .run-actions nav.actions { margin-top: 0; }
+  .run-actions nav.actions:first-child { flex: 1 1 auto; }
+
+  /* --------------------------------------------------------------------------
+     TOUCH. No keyboard, so no keyboard hints; no hover; fingers, not a cursor.
+     Double-tap zoom is off on anything tappable: on a six-second question a
+     quick second tap would zoom the page instead of answering. */
+  a, button, summary, select, input, .hit { touch-action: manipulation; }
+  .padkeys { display: none; }
+  @media (hover: none) and (pointer: coarse) {
+    kbd, .keys { display: none; }
+    a, button, summary { -webkit-tap-highlight-color: transparent; }
+    button:active:not(:disabled), .tabs a:active { border-color: var(--accent); }
+    .primary:active:not(:disabled) { filter: brightness(.9); }
+    .chart .hit { pointer-events: all; }
+    /* The number pad has digits and a point. These are the rest of an answer. */
+    .padkeys { display: flex; gap: .5rem; flex-basis: 100%; }
+    .padkeys button { flex: 1; min-height: 44px; padding: 0; font-size: 18px; background: var(--panel-edge); }
+    .padkeys button:disabled { opacity: .4; }
+  }
+
+  /* --------------------------------------------------------------------------
+     PHONE, upright or on its side. app.js holds the same query (QApp.phone). */
+  @media (max-width: 640px), (max-height: 480px) and (pointer: coarse) {
+    body {
+      font-size: 17px;
+      padding: calc(.6rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+               calc(6.5rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    }
+    body.wide { max-width: 40rem; }
+    .long, .desk-only { display: none; }
+    .phone-only { display: inline-block; }
+
+    /* The tabs name the page well enough; the title stays for screen readers. */
+    header { margin-bottom: .75rem; }
+    header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .tabs { flex: 1; gap: 0; background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 3px; }
+    .tabs a { flex: 1; display: grid; place-items: center; min-height: 40px; padding: 0; font-size: 15px; border-radius: 7px; }
+    .tabs a[aria-current="page"] { background: var(--panel-edge); }
+
+    .panel { padding: 1.15rem 1.1rem; }
+    .panel > p:last-child, .panel > nav:last-child { margin-bottom: 0; }
+    td.num { white-space: nowrap; }
+    .typed-results td.num { white-space: normal; }
+    .meta { margin-bottom: .75rem; }
+    .meta > :last-child { white-space: nowrap; flex: none; }
+    #question { min-height: 5rem; }
+    .katex { font-size: 1.1em; }
+    h2 { font-size: 18px; }
+
+    /* 16px is the smallest text iOS will let you focus without zooming in. */
+    select, input[type="text"] { font-size: 16px; min-height: 44px; }
+
+    /* Practice: the mode, and the other three filters behind a button */
+    .filters { gap: .5rem; margin-bottom: .75rem; }
+    .filters #mode { flex: 1 1 0; min-width: 0; }
+    .filters #filters-btn { display: block; flex: none; min-height: 44px; font-size: 16px; }
+    .filters .more { display: none; flex-basis: 100%; gap: .5rem; grid-template-columns: 1fr 1fr; }
+    .filters.open .more { display: grid; }
+    .filters .more select { width: 100%; min-width: 0; }
+    .filters #tag:not([hidden]) { grid-column: 1 / -1; }
+
+    /* A test: where you are and the clock stay in sight as you scroll */
+    .controls.testbar {
+      position: sticky; top: 0; z-index: 4; background: var(--bg); flex-wrap: nowrap;
+      margin: 0 -1rem .5rem; padding: .5rem 1rem; font-size: 15px;
+    }
+    .testbar .spacer { display: none; }
+    .testbar #countdown, .testbar .timer:last-child { margin-left: auto; font-size: 18px; color: var(--ink); }
+    .testbar #countdown.warn { color: var(--warn); }
+    .testbar #countdown.over { color: var(--bad); }
+
+    /* Every button is a full-size target, and a row of them fills the width. */
+    button { min-height: 44px; }
+    nav.actions { gap: .5rem; font-size: 16px; }
+    nav.actions button { flex: 1 1 auto; padding: 8px 12px; }
+    nav.actions .right { margin-left: 0; }
+    .run-actions { margin-top: 1rem; }
+    .run-actions nav.actions { flex: 1 1 100%; }
+
+    /* The buttons used on every question sit still, in reach of a thumb. */
+    nav.dock {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0;
+      flex-wrap: nowrap; background: var(--bg); border-top: 1px solid var(--panel-edge);
+      padding: .5rem max(1rem, env(safe-area-inset-right), calc(50vw - 19rem))
+               calc(.5rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left), calc(50vw - 19rem));
+    }
+    nav.dock button { flex: 1 1 0; min-height: 48px; padding: 0 6px; white-space: nowrap; }
+    nav.dock button.primary, nav.dock #next { flex-grow: 1.5; }
+    /* In a test the next question is the button you want; handing in can wait. */
+    nav.dock #next:not(:disabled) { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .run-actions #finish { background: none; color: var(--ink); border-color: var(--panel-edge); }
+    /* "Show hint" is "Hint" down here; lit means it is open. */
+    nav.dock .cap { display: inline-block; }
+    nav.dock .cap::first-letter { text-transform: uppercase; }
+    nav.dock button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+
+    .options { margin-top: 1.1rem; }
+    .option { min-height: 48px; padding: .6rem .8rem; }
+    .selfgrade > span:first-child { flex-basis: 100%; }
+    .selfgrade button { flex: 1; font-size: 16px; }
+
+    /* Typed answers: box and button side by side, so both clear the keyboard */
+    #typed-form { gap: .5rem; margin-top: 1rem; }
+    #typed-answer { flex: 1 1 0; font-size: 20px; min-height: 48px; padding: .4rem .8rem; }
+    #typed-form button[type="submit"] { min-height: 48px; font-size: 16px; }
+    #typed-message { min-height: 0; }
+    .typed #qtext { font-size: 20px; min-height: 3.5rem; }
+    .fuse { margin-bottom: 1rem; }
+    .reveal { margin-top: 1.25rem; padding-top: 1.1rem; }
+
+    /* The sprint: the answers hold their place from one question to the next */
+    .sprint #qtext { font-size: clamp(24px, 8vw, 34px); min-height: 4.3rem; padding: .25rem 0 0; }
+    .sprint .option { min-height: 68px; font-size: 22px; padding: .5rem .8rem; }
+    .seq { font-size: 24px; margin-top: 0; }
+
+    .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .4rem; }
+    .palette button { width: auto; height: 44px; font-size: 15px; }
+
     .route .steps li { grid-template-columns: minmax(0, 1fr) auto; }
     .route .sum, .route .formula { font-size: 15px; }
     .route .sum .katex-html { white-space: normal; }
     .route .tag { grid-column: 1 / -1; }
-    body { font-size: 17px; padding-top: 2rem; }
-    body.wide { max-width: none; }
-    .panel { padding: 1.5rem 1.25rem; }
-    nav.actions .right { margin-left: 0; }
-    header { margin-bottom: 1.25rem; }
+
+    details summary { padding: .65rem 0; }
+    .about[open] > summary { display: list-item; margin: 0; }
+    .detail { font-size: 16px; }
+    .detail .options .option { min-height: 0; }
+    .interview .earlier { margin-bottom: 1rem; }
+
+    /* Tables. The narrow ones only need their padding trimmed. */
+    table { font-size: 14px; }
+    th, td { padding-right: .4rem; }
+    th:last-child, td:last-child { padding-right: 0; }
+    td.barcell { width: 20%; min-width: 2.5rem; }
+    table.kinds .barcell { display: none; }
+    table.kinds { font-size: 13px; }
+    table.issues td { word-break: break-word; }
+
+    /* The rest are laid out row by row. A row is a small grid, so one long
+       solution or name can never stretch the table past the screen. */
+    .rows, .rows thead, .rows tbody { display: block; }
+    .rows tr { display: grid; align-items: baseline; column-gap: .5rem; }
+    .rows th, .rows td { padding: .45rem 0; min-width: 0; }
+    .rows tbody tr + tr td { border-top: 0; }
+    .rows tbody tr + tr { border-top: 1px solid rgba(36,57,90,.5); }
+    .rows thead tr { border-bottom: 1px solid var(--panel-edge); }
+    .rows th { border-bottom: 0; }
+
+    /* Results: a line for each question, its solution folded underneath */
+    .results tr { column-gap: 6px; grid-template-columns: 18px minmax(0, 1fr) 26px 48px 36px 40px; }
+    .results th:last-child, .results td:last-child { text-align: right; }
+    .results tr.more td:last-child { text-align: left; }
+    .results.typed-results tr { grid-template-columns: 18px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 36px; }
+    .typed-results td { overflow-wrap: anywhere; }
+    .results tbody tr.more { display: block; border-top: 0; }
+    .results tr.more td:first-child { display: none; }
+    .results tr.more td { display: block; padding: 0; }
+    .results tr.more summary { padding: .5rem 0 .9rem; }
+
+    /* A question and up to three numbers, its category tucked under its name */
+    .items tr { grid-template-columns: minmax(0, 1fr) repeat(var(--n, 2), 4rem); }
+    .items th:nth-child(2) { display: none; }
+    .items td { padding: .45rem 0 0; overflow-wrap: anywhere; }
+    .items td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; padding: 0 0 .45rem; font-size: 13px; }
+
+    /* Test history: paper and score, then the date and the counts */
+    .history thead, .ready thead { display: none; }
+    .history tr { grid-template-columns: minmax(0, 1fr) auto auto auto; padding: .6rem 0; row-gap: .15rem; }
+    .history td { padding: 0; }
+    .history td:nth-child(1) { grid-row: 2; grid-column: 1; font-size: 13px; }
+    .history td:nth-child(2) { grid-row: 1; grid-column: 1 / 4; }
+    .history td:nth-child(3) { grid-row: 1; grid-column: 4; }
+    .history td:nth-child(n+4) { font-size: 13px; }
+    .history td[data-label]::after { content: " " attr(data-label); }
+
+    /* Bank: is each paper ready? */
+    .ready tr { display: flex; flex-wrap: wrap; column-gap: .9rem; padding: .6rem 0; }
+    .ready td { padding: 0; font-size: 13px; }
+    .ready td:first-child { flex-basis: 100%; font-size: 14px; }
+    .ready td[data-label]::before { content: attr(data-label) " "; color: var(--muted); }
+
+    .chart .endlabel { font-size: 13px; }
+    footer { margin-top: 1.5rem; }
+  }
+
+  /* On its side there is width to spare and no height: options two abreast. */
+  @media (max-height: 480px) and (pointer: coarse) and (min-width: 560px) {
+    .sprint .options { grid-template-columns: repeat(4, 1fr); }
+    .sprint .option { min-height: 56px; }
+    .filters .more { display: contents; }
+    .filters #filters-btn { display: none; }
+    .filters { flex-wrap: nowrap; }
+    .filters select { flex: 1 1 0; min-width: 0; }
   }
 </style>
 </head>

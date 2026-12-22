@@ -80,7 +80,7 @@ const QInterview = (function () {
           no options &middot; clues on request &middot; you mark yourself &middot;
           a block you do not solve ends the interview
         </p>
-        ${f.note ? `<p class="subtle">${f.note}</p>` : ""}
+        ${QApp.aboutNote(f)}
         <p class="subtle">${pool.total} opening problems in the bank for these blocks (${pool.perLevel.join(" / ")} by level)${
           pool.ready ? `. ${pool.fresh === 0
             ? "You have attempted all of them; this mock will repeat some."
@@ -131,6 +131,7 @@ const QInterview = (function () {
     enter();
     startClock();
     render();
+    QApp.toTop();
     return true;
   }
 
@@ -193,13 +194,13 @@ const QInterview = (function () {
     const pt = current(), q = QBank.get(pt.qid);
     if (pt.shown || pt.clues >= cluesOf(q).length) return;
     pt.clues++;
-    render();
+    QApp.inPlace(render);
   }
 
   function showAnswer() {
     if (stage !== "running" || current().shown) return;
     current().shown = true;
-    render();
+    QApp.inPlace(render);
   }
 
   /* Marking is the only way forward, and what it leads to is the whole format:
@@ -214,7 +215,8 @@ const QInterview = (function () {
     if (pt.role === "opening" && right) {
       run.p = 1;
       enter();
-      return render();
+      render();
+      return QApp.toTop();
     }
     if (pt.role === "opening" && !run.practising) {
       // The gate closes. On the last block there is nothing left to offer, so
@@ -223,7 +225,8 @@ const QInterview = (function () {
       run.stoppedMs = Date.now() - run.startedAt;
       if (lastBlock()) return finish(false);
       stage = "stopped";
-      return render();
+      render();
+      return QApp.toTop();
     }
     if (lastBlock()) return finish(false);
     nextBlock();
@@ -235,6 +238,7 @@ const QInterview = (function () {
     stage = "running";
     enter();
     render();
+    QApp.toTop();
   }
 
   function carryOn() {
@@ -315,6 +319,7 @@ const QInterview = (function () {
 
     stage = "results";
     render();
+    QApp.toTop();
   }
 
   /* ---- Rendering ---------------------------------------------------------------------------- */
@@ -344,11 +349,11 @@ const QInterview = (function () {
     const left = cluesOf(q).length - pt.clues;
 
     root.innerHTML = `
-      <div class="controls">
+      <div class="controls testbar">
         <span>Block ${run.b + 1} of ${run.blocks.length} &middot; ${QApp.difficultyName(b.level)}${
           run.practising ? ' &middot; <span class="warnc">practice only</span>' : ""}</span>
         <span class="spacer"></span>
-        <span>this block <span id="blockclock" class="timer">0:00</span> of about ${b.minutes}:00</span>
+        <span><span class="long">this </span>block <span id="blockclock" class="timer">0:00</span> of <span class="long">about </span>${b.minutes}:00</span>
         <span id="countdown" class="timer">${QApp.fmtClock(remainingSec())}</span>
       </div>
 

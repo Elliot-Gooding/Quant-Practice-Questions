@@ -1293,6 +1293,76 @@ function formatCheckTests() {
   })(), 0);
 }
 
+/* ==========================================================================
+   SMALL SCREENS — the parts a stylesheet cannot do. How it looks still has to
+   be checked by eye, on a phone or in the browser's device toolbar.
+   ========================================================================== */
+
+function touchTests() {
+  section("small screens");
+  const saved = QStore.prefs();
+  const host = document.createElement("div");
+  host.style.width = "200px";
+  host.innerHTML = `<p><span class="katex"><span class="base" style="display:inline-block;width:500px">x</span></span>
+    <span class="katex"><span class="base" style="display:inline-block;width:50px">y</span></span></p>`;
+  document.body.appendChild(host);
+  QApp.fitMath(host);
+  check("only maths wider than its column is made to scroll",
+    [...host.querySelectorAll(".katex")].map(k => k.classList.contains("wide")), [true, false]);
+  host.style.width = "900px";
+  QApp.fitMath(host);
+  check("and it stops when there is room again", host.querySelectorAll(".wide").length, 0);
+  host.remove();
+
+  try {
+    QStore.setPref("mode", "sequential");
+    QStore.setPref("category", "selftest");
+    QStore.setPref("difficulty", "");
+    QStore.setPref("tag", "");
+    QApp.go("practice", { force: true });
+    check("the filter button counts the filters that are on", $("#filters-btn").textContent, "Filters (1)");
+    $("#filters-btn").click();
+    check("and opens them", [$("#filters").classList.contains("open"), $("#filters-btn").getAttribute("aria-expanded")], [true, "true"]);
+    $("#hint-btn").click();
+    check("the hint button says it is open", [$("#hint-btn").textContent, $("#hint-btn").getAttribute("aria-expanded")], ["Hide hint", "true"]);
+
+    QApp.go("test");
+    if ($("#again")) $("#again").click();
+    if ($("#typed-again")) $("#typed-again").click();
+    if ($("#mock-back")) $("#mock-back").click();
+    $('[data-start="five-rings-oa"]').click();
+    const box = $("#typed-answer");
+    box.value = "5";
+    box.setSelectionRange(1, 1);
+    $('[data-pad="/"]').click();
+    check("the extra keys type into the box", box.value, "5/");
+    $("#typed-skip").click();
+    check("the next question keeps the same box, emptied, so the keyboard stays up",
+      [$("#typed-answer") === box, box.value, $("#typed-count").textContent], [true, "", "Question 2 of 17"]);
+    QTyped.state().run.openedAt -= 60500;
+    QTyped.tick();
+    check("also when the clock moves it on", [$("#typed-answer") === box, $("#typed-count").textContent], [true, "Question 3 of 17"]);
+    const ask = window.confirm;
+    window.confirm = () => true;
+    $("#typed-end").click();
+    window.confirm = ask;
+    $("#typed-again").click();
+
+    $('[data-start="selftest-free"]').click();
+    check("Review is not in the button row before the last question", $("#finish-dock"), null);
+    key("n"); key("n");
+    $("#finish-dock").click();
+    check("on the last question it is, and opens the review", $("h2").textContent, "Before you submit");
+    window.confirm = () => true;
+    $("#submit").click();
+    window.confirm = ask;
+    $("#again").click();
+  } finally {
+    for (const k of ["mode", "category", "difficulty", "tag"]) QStore.setPref(k, saved[k] || "");
+    QStore.reset();
+  }
+}
+
 window.addEventListener("load", () => {
   try {
     storeTests();
@@ -1307,6 +1377,7 @@ window.addEventListener("load", () => {
     generatorTests();
     dashboardTests();
     formatCheckTests();
+    touchTests();
   } catch (e) {
     failures++;
     log.push("\nTHREW  " + (e && e.stack ? e.stack : e));

@@ -78,7 +78,7 @@ QApp.register((function () {
 
   /* Hand the tab to the mock interview, or to a typed paper, until it gives it
      back. */
-  const takeBack = () => { screen = "start"; render(); };
+  const takeBack = () => { screen = "start"; render(); QApp.toTop(); };
 
   function startInterview(fmt) {
     screen = "guest";
@@ -189,6 +189,7 @@ QApp.register((function () {
     enteredAt = Date.now();
     startClock();
     render();
+    QApp.toTop();
   }
 
   /* ---- Clock ------------------------------------------------------------------ */
@@ -235,6 +236,7 @@ QApp.register((function () {
     run.cursor = i;
     enteredAt = Date.now();
     render();
+    QApp.toTop();
   }
 
   function answer(slot) {
@@ -244,7 +246,7 @@ QApp.register((function () {
     if (format.mustAnswer && enteredAt !== null && Date.now() - enteredAt < MIN_ANSWER_MS) return;
     item.answered = item.order[slot];
     if (format.mustAnswer) return lockAndAdvance();
-    render();
+    QApp.inPlace(render);
   }
 
   /* mustAnswer papers: the answer just given is final. Move to the next
@@ -255,18 +257,19 @@ QApp.register((function () {
     run.cursor++;
     enteredAt = Date.now();
     render();
+    QApp.toTop();
   }
 
   function clearAnswer() {
     if (!run || screen !== "running" || format.mustAnswer) return;
     run.items[run.cursor].answered = null;
-    render();
+    QApp.inPlace(render);
   }
 
   function toggleFlag() {
     if (!run || !format.allowFlagging) return;
     run.items[run.cursor].flagged = !run.items[run.cursor].flagged;
-    render();
+    QApp.inPlace(render);
   }
 
   /* ---- Marking -------------------------------------------------------------------- */
@@ -346,6 +349,7 @@ QApp.register((function () {
 
     screen = "results";
     render();
+    QApp.toTop();
   }
 
   /* ---- Rendering ------------------------------------------------------------------- */
@@ -388,7 +392,7 @@ QApp.register((function () {
             ${m.incorrect} wrong, ${m.skipped} skipped &middot;
             ${navigationText(f)}${f.allowFlagging ? " &middot; flagging" : ""}
           </p>
-          ${f.note ? `<p class="subtle">${f.note}</p>` : ""}
+          ${QApp.aboutNote(f)}
           <p class="subtle">${eligible} of ${QBank.size()} questions in the bank are eligible${
             short ? ` — <span class="warnc">${short} short of a full paper</span>` : ""}.${
             eligible ? ` ${fresh === 0
@@ -452,7 +456,7 @@ QApp.register((function () {
           ${m.incorrect} wrong, ${m.skipped} ${f.mustAnswer ? "not reached" : "skipped"} &middot;
           ${navigationText(f)}${f.allowFlagging ? " &middot; flagging" : ""}
         </p>
-        ${f.note ? `<p class="subtle">${f.note}</p>` : ""}
+        ${QApp.aboutNote(f)}
         <p class="subtle">${ready
           ? "Every sitting is a new paper, generated on the spot — nothing is drawn from the bank, so it never repeats and never runs out."
           : `<span class="warnc">The generator "${QApp.escapeHtml(f.generator)}" is not loaded — check the script tags in index.html.</span>`}</p>
@@ -470,10 +474,12 @@ QApp.register((function () {
     const item = run.items[run.cursor];
     const q = questionOf(item);
     const locked = !!format.mustAnswer;
+    const free = format.navigation === "free";
+    const last = run.cursor === run.items.length - 1;
 
     root.innerHTML = `
-      <div class="controls">
-        <span>${format.name}</span>
+      <div class="controls testbar">
+        <span class="long">${format.name}</span>
         <span class="spacer"></span>
         <span>Question ${run.cursor + 1} of ${run.items.length}</span>
         <span id="countdown" class="timer"></span>
@@ -496,13 +502,15 @@ QApp.register((function () {
 
       ${locked ? `<nav class="actions">
         <button id="finish" class="right">End the test now</button>
-      </nav>` : `<nav class="actions">
+      </nav>` : `<div class="run-actions"><nav class="actions dock">
         ${format.navigation === "free" ? `<button id="prev" ${run.cursor === 0 ? "disabled" : ""}>Previous</button>` : ""}
         <button id="clear" ${item.answered === null ? "disabled" : ""}>Clear</button>
         ${format.allowFlagging ? `<button id="flag">${item.flagged ? "Unflag" : "Flag"}</button>` : ""}
-        <button id="next" class="right" ${run.cursor === run.items.length - 1 ? "disabled" : ""}>Next</button>
-        <button id="finish" class="primary">${format.navigation === "free" ? "Review and submit" : "Submit"}</button>
-      </nav>`}
+        <button id="next" class="right${last ? " desk-only" : ""}" ${last ? "disabled" : ""}>Next</button>
+        ${last ? `<button id="finish-dock" class="primary phone-only">${free ? "Review" : "Submit"}</button>` : ""}
+      </nav><nav class="actions">
+        <button id="finish" class="primary">${free ? "Review and submit" : "Submit"}</button>
+      </nav></div>`}
 
       ${format.navigation === "free" ? `<div class="palette" id="palette"></div>
         <div class="legend">
@@ -523,26 +531,28 @@ QApp.register((function () {
     on("next", () => goTo(run.cursor + 1));
     on("clear", clearAnswer);
     on("flag", toggleFlag);
-    on("finish", () => {
-      if (format.navigation === "free") { leaveQuestion(); screen = "review"; render(); }
+    const finish = () => {
+      if (free) { leaveQuestion(); screen = "review"; render(); QApp.toTop(); }
       else if (confirmSubmit()) submit(false);
-    });
+    };
+    on("finish", finish);
+    on("finish-dock", finish);
 
     if (format.navigation === "free") renderPalette(root.querySelector("#palette"));
 
     const answered = run.items.filter(i => i.answered !== null).length;
     if (locked) {
       QApp.setStatus(
-        `${answered} answered, ${run.items.length - answered} to go. An answer is final and moves you on.<br>` +
-        `Keys: <kbd>1</kbd>–<kbd>${KEYS[format.optionCount - 1]}</kbd> answer.`);
+        `${answered} answered, ${run.items.length - answered} to go. An answer is final and moves you on.` +
+        `<span class="keys"><br>Keys: <kbd>1</kbd>–<kbd>${KEYS[format.optionCount - 1]}</kbd> answer.</span>`);
       return;
     }
     QApp.setStatus(
-      `${answered} answered, ${run.items.length - answered} left.<br>` +
-      `Keys: <kbd>1</kbd>–<kbd>${KEYS[format.optionCount - 1]}</kbd> answer, <kbd>0</kbd> clear, ` +
+      `${answered} answered, ${run.items.length - answered} left.` +
+      `<span class="keys"><br>Keys: <kbd>1</kbd>–<kbd>${KEYS[format.optionCount - 1]}</kbd> answer, <kbd>0</kbd> clear, ` +
       (format.allowFlagging ? "<kbd>f</kbd> flag, " : "") +
       (format.navigation === "free" ? "<kbd>&larr;</kbd><kbd>&rarr;</kbd> move, " : "<kbd>n</kbd> next, ") +
-      `<kbd>r</kbd> ${format.navigation === "free" ? "review" : "submit"}.`);
+      `<kbd>r</kbd> ${format.navigation === "free" ? "review" : "submit"}.</span>`);
   }
 
   function renderPalette(node) {
@@ -569,8 +579,8 @@ QApp.register((function () {
     const m = format.marking;
 
     root.innerHTML = `
-      <div class="controls">
-        <span>${format.name} — review</span>
+      <div class="controls testbar">
+        <span><span class="long">${format.name} — </span><span class="cap">review</span></span>
         <span class="spacer"></span>
         <span id="countdown" class="timer"></span>
       </div>
@@ -587,7 +597,7 @@ QApp.register((function () {
         <div class="legend">
           <span>filled = answered</span>
           ${format.allowFlagging ? "<span>dot = flagged</span>" : ""}
-          <span>click a number to go back to it</span>
+          <span>pick a number to go back to it</span>
         </div>
       </div>
 
@@ -599,11 +609,11 @@ QApp.register((function () {
     paintClock(root.querySelector("#countdown"));
     renderPalette(root.querySelector("#palette"));
     root.querySelector("#back").addEventListener("click", () => {
-      screen = "running"; enteredAt = Date.now(); render();
+      screen = "running"; enteredAt = Date.now(); render(); QApp.toTop();
     });
     root.querySelector("#submit").addEventListener("click", () => { if (confirmSubmit()) submit(false); });
 
-    QApp.setStatus(`Keys: <kbd>b</kbd> back to the paper, <kbd>Enter</kbd> submit.`);
+    QApp.setStatus(`<span class="keys">Keys: <kbd>b</kbd> back to the paper, <kbd>Enter</kbd> submit.</span>`);
   }
 
   function confirmSubmit() {
@@ -642,9 +652,9 @@ QApp.register((function () {
           <td class="num ${over ? "warnc" : ""}">${QApp.fmtMs(item.timeMs)}</td>
           <td class="subtle">${q.time ? QApp.fmtClock(q.time) : "—"}</td>
         </tr>
-        <tr><td></td><td colspan="5">
+        <tr class="more"><td></td><td colspan="5">
           <details data-q="${i}">
-            <summary class="subtle">${kindOf(q)} — show the question and solution</summary>
+            <summary class="subtle">${kindOf(q)} — show<span class="long"> the question and</span> solution</summary>
             <div class="detail">
               <div class="qtext">${q.question}</div>
               <ul class="options">${item.order.map((orig, slot) => `
@@ -677,7 +687,7 @@ QApp.register((function () {
       ${breakdownPanel()}
 
       <div class="panel">
-        <table>
+        <table class="rows results">
           <thead><tr>
             <th class="num">#</th><th>result</th><th class="num">you</th>
             <th class="num">answer</th><th class="num">time</th><th>target</th>
@@ -704,7 +714,7 @@ QApp.register((function () {
         }
       });
 
-    root.querySelector("#again").addEventListener("click", () => { screen = "start"; render(); });
+    root.querySelector("#again").addEventListener("click", takeBack);
     const toStats = root.querySelector("#stats");
     if (toStats) toStats.addEventListener("click", () => QApp.go("stats"));
 

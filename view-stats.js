@@ -132,7 +132,10 @@ QApp.register((function () {
     const step = ticksFor(0, top)[1] || top;
     const low = Math.min(0, Math.floor(Math.min(...values) / step) * step);
 
-    const W = 640, H = 190, L = 40, Rm = 60, T = 14, B = 28;
+    // Drawn at the width it will be shown, so that the lettering is never shrunk
+    // along with the picture. 640 is what fits on anything but a phone.
+    const W = Math.max(270, Math.min(640, (root ? root.clientWidth : 640) - 38));
+    const H = 190, L = 40, Rm = W < 480 ? 36 : 60, T = 14, B = 28;
     const x = i => shown.length === 1 ? (L + W - Rm) / 2 : L + i * (W - L - Rm) / (shown.length - 1);
     const y = v => T + (top - v) * (H - T - B) / (top - low);
     const pt = (v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1);
@@ -203,7 +206,7 @@ QApp.register((function () {
       <table class="kinds">
         <thead><tr>
           <th>kind</th>
-          <th class="num">answered</th><th class="num">accuracy</th><th></th><th class="num">time</th>
+          <th class="num"><span class="long">answered</span><span class="phone-only">n</span></th><th class="num"><span class="long">accuracy</span><span class="phone-only">right</span></th><th class="barcell"></th><th class="num">time</th>
           <th class="num">all-time</th><th class="num">time</th>
         </tr></thead>
         <tbody>${rows}</tbody>
@@ -238,6 +241,19 @@ QApp.register((function () {
       </div>`;
   }
 
+  /* On a narrow chart a tip beside its point would run off one edge or the
+     other, so slide it along to fit and put it above or below the point. */
+  function placeTip(chart, tip, hit) {
+    const narrow = chart.clientWidth > 0 && chart.clientWidth < 480;
+    tip.classList.toggle("placed", narrow);
+    if (!narrow) return;
+    const x = chart.clientWidth * hit.dataset.x / 100, y = chart.clientHeight * hit.dataset.y / 100;
+    const left = Math.max(0, Math.min(chart.clientWidth - tip.offsetWidth, x - tip.offsetWidth / 2));
+    const above = y - tip.offsetHeight - 14;
+    tip.style.left = left + "px";
+    tip.style.top = (above >= -30 ? above : y + 14) + "px";
+  }
+
   /* One tooltip per chart, shown on hover and on keyboard focus alike. */
   function wireCharts() {
     for (const chart of root.querySelectorAll(".chart")) {
@@ -255,6 +271,7 @@ QApp.register((function () {
         tip.style.top = hit.dataset.y + "%";
         tip.classList.toggle("flip", Number(hit.dataset.x) > 70);
         tip.hidden = false;
+        placeTip(chart, tip, hit);
         for (const dot of chart.querySelectorAll(".dot")) dot.classList.toggle("on", dot.dataset.i === hit.dataset.i);
       };
       const hide = () => {
@@ -264,9 +281,11 @@ QApp.register((function () {
       for (const hit of chart.querySelectorAll(".hit")) {
         hit.addEventListener("pointerenter", () => show(hit));
         hit.addEventListener("focus", () => show(hit));
-        hit.addEventListener("pointerleave", hide);
+        // A finger leaves the moment it lifts, which is when the tip is wanted.
+        hit.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hide(); });
         hit.addEventListener("blur", hide);
       }
+      chart.addEventListener("click", e => { if (!e.target.closest(".hit")) hide(); });
     }
   }
 
@@ -301,7 +320,7 @@ QApp.register((function () {
       <div class="panel">
         <h2>Most reliably wrong</h2>
         ${s.weakest.length ? `
-          <table>
+          <table class="rows items">
             <thead><tr>
               <th>question</th><th>category</th>
               <th class="num">right</th><th class="num">accuracy</th>
@@ -319,7 +338,7 @@ QApp.register((function () {
 
         <h2>Slowest against their target</h2>
         ${s.slowest.length ? `
-          <table>
+          <table class="rows items" style="--n: 3">
             <thead><tr>
               <th>question</th><th>category</th>
               <th class="num">median</th><th class="num">target</th><th class="num">ratio</th>
@@ -342,19 +361,19 @@ QApp.register((function () {
       <div class="panel">
         <h2>Test history</h2>
         ${tests.length ? `
-          <table>
+          <table class="rows history">
             <thead><tr>
               <th>when</th><th>format</th><th class="num">score</th>
               <th class="num">right</th><th class="num">wrong</th><th class="num">skipped</th>
             </tr></thead>
             <tbody>${tests.map(t => `
               <tr>
-                <td class="subtle">${new Date(t.startedAt).toLocaleString()}</td>
+                <td class="subtle">${new Date(t.startedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}</td>
                 <td>${t.formatName || t.formatId}${t.autoSubmitted ? ' <span class="warnc">· time expired</span>' : ""}</td>
                 <td class="num">${t.score} / ${t.max}</td>
-                <td class="num good">${t.counts.correct}</td>
-                <td class="num bad">${t.counts.wrong}</td>
-                <td class="num subtle">${t.counts.skipped}</td>
+                <td class="num good" data-label="right">${t.counts.correct}</td>
+                <td class="num bad" data-label="wrong">${t.counts.wrong}</td>
+                <td class="num subtle" data-label="skipped">${t.counts.skipped}</td>
               </tr>`).join("")}
             </tbody>
           </table>`

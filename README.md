@@ -398,6 +398,24 @@ The Bank tab runs the identical checks in the browser — both read
 | `c` `a` | mock interview: ask for a clue / check my answer |
 | `y` `n` | mock interview: I had it / I did not |
 
+## On a phone
+
+The same page, laid out for a thumb. Two media queries at the end of the styles
+in `index.html` do nearly all of it: one for touch (no keyboard hints, no hover),
+one for small screens, upright or on their side. What differs:
+
+- Previous, Hint, Solution and Next (or Flag and Next in a test) sit in a fixed
+  row at the bottom, and a test's clock stays at the top as you scroll.
+- The category, difficulty and tag filters are behind the **Filters** button,
+  and each paper's notes are behind **About this paper**.
+- Typed answers bring up the number pad, with `−`, `/` and `×10ⁿ` above it. The
+  keyboard stays up from one question to the next.
+- A formula too wide for the screen scrolls sideways by itself. `QApp.fitMath()`
+  finds those; call it after revealing maths that was hidden.
+
+Practice history is kept by each browser separately, so a phone and a laptop do
+not share it. Export on one and import on the other to combine them.
+
 ## What gets recorded
 
 An attempt is recorded when you answer a multiple-choice or typed question, self-grade,
@@ -452,7 +470,7 @@ questions/           the bank, 779 questions, one file per kind:
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
                        questions-five-rings.js       170 one-minute questions with typed answers
-tests.html           open it in a browser; it runs ~320 self checks and says
+tests.html           open it in a browser; it runs ~330 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```
