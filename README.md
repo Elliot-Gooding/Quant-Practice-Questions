@@ -322,7 +322,8 @@ The questions are in `questions/questions-five-rings.js`. They are written in
 the style of the test and are not a record of what Five Rings asks. Most cannot
 be worked out exactly in a minute; the solution shows the shortcut that gets
 close enough. Plain multiplication is left out, since the Flow file covers it. A
-paper takes questions you have not attempted first. To work through them one at
+paper takes questions you have not attempted first, so there are ten papers
+before anything repeats. To work through them one at
 a time, filter Practice by the tag `five rings`.
 
 ## Validating
@@ -406,7 +407,7 @@ view-interview.js    │ the mock interview, run inside the Test tab
 view-typed.js        │ a paper of typed answers, run inside the Test tab
 view-stats.js        │
 view-bank.js         ┘
-questions/           the bank, 694 questions, one file per kind:
+questions/           the bank, 779 questions, one file per kind:
                        questions.js                  130 probability, free response
                        questions-maven.js            61 five-option questions, Maven style
                        questions-quant-oa.js         123 more five-option questions across
@@ -417,7 +418,7 @@ questions/           the bank, 694 questions, one file per kind:
                        questions-flow-sequences.js   48 worked number series
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
-                       questions-five-rings.js       85 one-minute questions with typed answers
+                       questions-five-rings.js       170 one-minute questions with typed answers
 tests.html           open it in a browser; it runs ~300 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.

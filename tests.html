@@ -1111,7 +1111,7 @@ function typedTests() {
     [fmt.questionCount, fmt.typed.secondsPerQuestion, fmt.timeLimitSec], [17, 60, 1020]);
   check("the bank holds whole papers in the right mix",
     Object.keys(fmt.categoryWeights).every(c =>
-      QBank.eligible(fmt).filter(q => q.category === c).length >= 5 * fmt.categoryWeights[c]), true);
+      QBank.eligible(fmt).filter(q => q.category === c).length >= 10 * fmt.categoryWeights[c]), true);
   check("typed questions stay out of the multiple-choice papers",
     QBank.eligible(QFormats.get("maven-oa")).some(q => q.numeric), false);
   check("a typed question that shows a wrong answer is an error",
