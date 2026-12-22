@@ -172,16 +172,28 @@
   .typed #qtext { font-size: 22px; line-height: 1.5; min-height: 5rem; }
   .typed #typed-message { margin-top: .75rem; }
   .typed .to { color: var(--muted); font-size: .8em; margin-left: .5rem; }
+  .typed.working #qtext { min-height: 0; margin-bottom: 1.25rem; }
   .typed.working .yours { font-size: 18px; margin: 0; }
-  /* Working, one step at a time, under the formula it uses */
-  .route .formula { margin: 0 0 1rem; padding: .7rem .9rem; border-left: 2px solid var(--accent); background: var(--bg); border-radius: 0 6px 6px 0; }
-  .route .formula .label { display: block; margin-bottom: .25rem; }
-  .route .formula .one { display: block; }
-  .route ol { margin: 0 0 1rem; padding-left: 1.5rem; }
-  .route li { margin-top: .55rem; }
-  .route li::marker { color: var(--muted); font-size: .85em; }
-  .route .subtle { display: block; margin-top: .35rem; font-size: 14px; }
-  .typed .route { font-size: 17px; }
+  /* Working: a formula, then one short line per step. What you are doing on the
+     left, the sum in the middle with its small print under it, and what the step
+     adds to the answer on the right. */
+  .route { font-size: 17px; }
+  .route .formula { color: var(--muted); margin: 0 0 1rem; padding-left: .9rem; border-left: 2px solid var(--accent); line-height: 1.8; }
+  .route .steps { list-style: none; margin: 0; padding: 0; }
+  .route .steps li {
+    display: grid; grid-template-columns: 7.5rem 1fr auto; column-gap: 1rem; align-items: baseline;
+    padding: .6rem 0; border-top: 1px solid rgba(36,57,90,.7);
+  }
+  .route .steps li.part { display: block; border-top: 0; padding: 1.4rem 0 .4rem; color: var(--accent); font-size: 14px; }
+  .route .steps li.part:first-child { padding-top: 0; }
+  .route .steps li.part + li { border-top-color: var(--accent); }
+  .route .does { min-width: 0; }
+  .route .tag { color: var(--muted); font-size: 14px; }
+  .route .sum { display: block; }
+  .route .note { display: block; color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: .15rem; }
+  .route .result { color: var(--accent); text-align: right; white-space: nowrap; }
+  .route .land { margin: 0; padding-top: .9rem; border-top: 1px solid var(--accent); font-size: 19px; }
+  .route .land .note { margin-top: .3rem; }
   /* The minute, burning down. It moves in small steps with the clock. */
   .fuse { height: 3px; border-radius: 2px; background: var(--panel-edge); margin-bottom: 1.5rem; overflow: hidden; }
   .fuse i { display: block; height: 100%; background: var(--accent); }
@@ -320,6 +332,8 @@
   .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); min-width: 2px; }
 
   @media (max-width: 480px) {
+    .route .steps li { grid-template-columns: 1fr auto; }
+    .route .tag { grid-column: 1 / -1; }
     body { font-size: 17px; padding-top: 2rem; }
     body.wide { max-width: none; }
     .panel { padding: 1.5rem 1.25rem; }
