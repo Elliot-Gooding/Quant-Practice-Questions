@@ -8,6 +8,11 @@
      cursors    where sequential practice had got to, per filter
      prefs      last-used mode and filters
      asked      what each generator has asked lately, so that it can avoid it
+     cursorAt   when each cursor last moved, so that devices agree on the newest
+     askedNew   the part of `asked` that other devices have not been sent
+     erased     { n, at }: how often everything has been erased, and when last
+
+   sync.js can keep several devices in step through snapshot() and absorb().
 
    localStorage on file:// is per-file and easy to lose (clearing site data, a
    different browser, moving the folder). Nothing here assumes it survives:
@@ -36,7 +41,8 @@ const QStore = (function () {
   const OUTCOMES = ["correct", "wrong", "skipped", "ungraded"];
 
   function blank() {
-    return { schema: SCHEMA, attempts: [], tests: [], cursors: {}, prefs: {}, asked: {} };
+    return { schema: SCHEMA, attempts: [], tests: [], cursors: {}, prefs: {}, asked: {},
+      cursorAt: {}, askedNew: {}, erased: { n: 0, at: 0 } };
   }
 
   let persistent = true;
@@ -69,9 +75,14 @@ const QStore = (function () {
     if (Array.isArray(d.tests)) out.tests = d.tests.filter(t => t && t.id);
     if (d.cursors && typeof d.cursors === "object") out.cursors = d.cursors;
     if (d.prefs && typeof d.prefs === "object") out.prefs = d.prefs;
-    if (d.asked && typeof d.asked === "object")
-      for (const id of Object.keys(d.asked))
-        if (Array.isArray(d.asked[id])) out.asked[id] = d.asked[id].filter(k => typeof k === "string").slice(-MAX_ASKED);
+    if (d.cursorAt && typeof d.cursorAt === "object") out.cursorAt = d.cursorAt;
+    for (const field of ["asked", "askedNew"])
+      if (d[field] && typeof d[field] === "object")
+        for (const id of Object.keys(d[field]))
+          if (Array.isArray(d[field][id])) out[field][id] = d[field][id].filter(k => typeof k === "string").slice(-MAX_ASKED);
+    // Saved before devices could be synced: nothing has been sent anywhere.
+    if (!d.askedNew) out.askedNew = JSON.parse(JSON.stringify(out.asked));
+    if (d.erased && d.erased.n >= 0 && d.erased.at >= 0) out.erased = { n: d.erased.n, at: d.erased.at };
     return out;
   }
 
@@ -80,7 +91,15 @@ const QStore = (function () {
       OUTCOMES.indexOf(a.outcome) !== -1;
   }
 
+  const watchers = [];
+
+  /* Everything that records something ends here. */
   function save() {
+    store();
+    for (const fn of watchers) fn();
+  }
+
+  function store() {
     if (data.attempts.length > MAX_ATTEMPTS)
       data.attempts = data.attempts.slice(-MAX_ATTEMPTS);
     try {
@@ -273,7 +292,12 @@ const QStore = (function () {
   }
 
   function setCursor(filters, index) {
-    data.cursors[cursorKey(filters)] = index;
+    const key = cursorKey(filters);
+    // Being at the start, or where you already were, is not a move: opening the
+    // page here must not outrank the place another device has reached.
+    if ((data.cursors[key] || 0) === index) return;
+    data.cursors[key] = index;
+    data.cursorAt[key] = Date.now();
     save();
   }
 
@@ -283,7 +307,7 @@ const QStore = (function () {
 
   function setPref(key, value) {
     data.prefs[key] = value;
-    save();
+    store();                       // each device keeps its own
   }
 
   /* ---- Generated questions asked lately -------------------------------------- */
@@ -295,7 +319,8 @@ const QStore = (function () {
   /* Newest last, each once, oldest dropped first. */
   function noteAsked(generatorId, keys) {
     const fresh = new Set(keys);
-    data.asked[generatorId] = (data.asked[generatorId] || []).filter(k => !fresh.has(k)).concat([...fresh]).slice(-MAX_ASKED);
+    for (const list of [data.asked, data.askedNew])
+      list[generatorId] = (list[generatorId] || []).filter(k => !fresh.has(k)).concat([...fresh]).slice(-MAX_ASKED);
     save();
   }
 
@@ -312,6 +337,9 @@ const QStore = (function () {
       asked: data.asked,
     }, null, 2);
   }
+
+  /* Records written before attempt ids existed fall back to their contents. */
+  const fingerprint = a => a.id || [a.qid, a.ts, a.outcome, a.timeMs, a.mode].join("|");
 
   /* importJSON(text, { merge })
        merge true   add to what is here, skipping records already present
@@ -333,14 +361,12 @@ const QStore = (function () {
 
     if (!merge) {
       const added = clean.attempts.length;
+      clean.erased = data.erased;
       data = clean;
       save();
       return { ok: true, added, skipped: 0, replaced: true };
     }
 
-    // Records written before attempt ids existed fall back to their contents.
-    const fingerprint = a => a.id ||
-      [a.qid, a.ts, a.outcome, a.timeMs, a.mode].join("|");
     const have = new Set(data.attempts.map(fingerprint));
     let added = 0, skipped = 0;
     for (const a of clean.attempts) {
@@ -355,17 +381,101 @@ const QStore = (function () {
     for (const t of clean.tests) if (!haveTests.has(t.id)) data.tests.push(t);
 
     Object.assign(data.cursors, clean.cursors);
+    for (const key of Object.keys(clean.cursors)) data.cursorAt[key] = Date.now();
     // What was asked here counts as the more recent.
     for (const id of Object.keys(clean.asked)) {
       const here = data.asked[id] || [], mine = new Set(here);
       data.asked[id] = clean.asked[id].filter(k => !mine.has(k)).concat(here).slice(-MAX_ASKED);
+      data.askedNew[id] = data.asked[id].slice();
     }
     save();
     return { ok: true, added, skipped, replaced: false };
   }
 
+  /* ---- Several devices --------------------------------------------------------- */
+
+  const byTime = (a, b) => a.ts - b.ts || (fingerprint(a) < fingerprint(b) ? -1 : 1);
+  const testTime = t => t.endedAt || t.startedAt || 0;
+  const byTestTime = (a, b) => testTime(a) - testTime(b) || (a.id < b.id ? -1 : 1);
+  const sorted = o => Object.keys(o).sort().reduce((out, k) => { out[k] = o[k]; return out; }, {});
+
+  /* What the devices share, written so that two that agree write the same text.
+     Preferences are left out: each device keeps its own. */
+  function snapshot() {
+    return {
+      text: JSON.stringify({
+        schema: SCHEMA,
+        erased: { n: data.erased.n, at: data.erased.at },
+        attempts: data.attempts.slice().sort(byTime).slice(-MAX_ATTEMPTS),
+        tests: data.tests.slice().sort(byTestTime),
+        cursors: sorted(data.cursors),
+        cursorAt: sorted(data.cursorAt),
+        asked: sorted(data.asked),
+      }),
+      askedNew: JSON.parse(JSON.stringify(data.askedNew)),
+    };
+  }
+
+  /* The other devices now have what was in this snapshot. */
+  function settled(shot) {
+    for (const id of Object.keys(shot.askedNew)) {
+      const sent = new Set(shot.askedNew[id]);
+      data.askedNew[id] = (data.askedNew[id] || []).filter(k => !sent.has(k));
+    }
+    store();
+  }
+
+  /* Take in another device's snapshot. Attempts and tests are joined. The place
+     reached in "in order" is whichever moved last. If one side has erased
+     everything more recently, the other side's records from before that go too.
+     Returns { ok, changed }; what does not parse is refused and changes nothing.
+
+     { join: true } is for the first meeting, when a device is linked: whatever
+     either side erased in its own past is its own business, so nothing goes. */
+  function absorb(text, opts) {
+    let raw;
+    try { raw = JSON.parse(text); } catch (e) { return { ok: false }; }
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.attempts) || !Array.isArray(raw.tests)) return { ok: false };
+    const theirs = migrate(raw), before = snapshot().text;
+
+    if (opts && opts.join) data.erased = theirs.erased;
+    const ahead = theirs.erased.n - data.erased.n || theirs.erased.at - data.erased.at;
+    if (ahead) {
+      const old = ahead > 0 ? data : theirs, since = (ahead > 0 ? theirs : data).erased;
+      old.attempts = old.attempts.filter(a => a.ts > since.at);
+      old.tests = old.tests.filter(t => testTime(t) > since.at);
+      for (const key of Object.keys(old.cursors))
+        if (!(old.cursorAt[key] > since.at)) { delete old.cursors[key]; delete old.cursorAt[key]; }
+      old.asked = {};
+      if (ahead > 0) { data.askedNew = {}; data.erased = theirs.erased; }
+    }
+
+    const have = new Set(data.attempts.map(fingerprint));
+    for (const a of theirs.attempts) if (!have.has(fingerprint(a))) data.attempts.push(a);
+    data.attempts.sort(byTime);
+    const haveTests = new Set(data.tests.map(t => t.id));
+    for (const t of theirs.tests) if (!haveTests.has(t.id)) data.tests.push(t);
+    data.tests.sort(byTestTime);
+
+    for (const key of Object.keys(theirs.cursors))
+      if (data.cursors[key] === undefined || (theirs.cursorAt[key] || 0) > (data.cursorAt[key] || 0)) {
+        data.cursors[key] = theirs.cursors[key];
+        data.cursorAt[key] = theirs.cursorAt[key] || 0;
+      }
+
+    // Theirs, then whatever was asked here since the last sync.
+    for (const id of new Set([...Object.keys(theirs.asked), ...Object.keys(data.asked)])) {
+      const fresh = data.askedNew[id] || [], mine = new Set(fresh);
+      data.asked[id] = (theirs.asked[id] || []).filter(k => !mine.has(k)).concat(fresh).slice(-MAX_ASKED);
+    }
+    store();
+    return { ok: true, changed: snapshot().text !== before };
+  }
+
   function reset() {
+    const erased = { n: data.erased.n + 1, at: Date.now() };
     data = blank();
+    data.erased = erased;
     try { window.localStorage.removeItem(KEY); } catch (e) {}
     save();
   }
@@ -378,6 +488,8 @@ const QStore = (function () {
     prefs, setPref,
     askedLately, noteAsked,
     exportJSON, importJSON, reset,
+    snapshot, settled, absorb,
+    onChange: fn => watchers.push(fn),
     get persistent() { return persistent; },
     OUTCOMES,
   };

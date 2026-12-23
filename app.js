@@ -81,6 +81,14 @@ const QApp = (function () {
     active.mount(root());
   }
 
+  /* Put a mark on a tab, to say that something there needs attention. */
+  const flagged = {};
+  function flag(name, reason) {
+    if ((flagged[name] || "") === (reason || "")) return;
+    flagged[name] = reason || "";
+    renderTabs();
+  }
+
   let suppressHashChange = false;
 
   function onHashChange() {
@@ -92,7 +100,8 @@ const QApp = (function () {
     const tabs = document.getElementById("tabs");
     if (!tabs) return;
     tabs.innerHTML = views.map(v =>
-      `<a href="#${v.name}"${active === v ? ' aria-current="page"' : ""}>${v.title}</a>`
+      `<a href="#${v.name}"${active === v ? ' aria-current="page"' : ""}>${v.title}${
+        flagged[v.name] ? `<span class="flag" role="img" aria-label="${escapeHtml(flagged[v.name])}" title="${escapeHtml(flagged[v.name])}"></span>` : ""}</a>`
     ).join("");
   }
 
@@ -295,7 +304,8 @@ const QApp = (function () {
   }
 
   return {
-    register, go, refresh, start, setStatus,
+    register, go, refresh, start, setStatus, flag,
+    current: () => active && active.name,
     fmtClock, fmtMs, pct, renderMath, katexReady,
     phone, fitMath, toTop, inPlace, padKeys, wirePad,
     difficultyName, metaLine, aboutNote, shuffle, mulberry32, escapeHtml,
