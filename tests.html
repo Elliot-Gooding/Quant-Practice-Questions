@@ -1409,6 +1409,7 @@ function hackerrankTests() {
     check("and you can back out", !!$("[data-hackerrank]"), true);
     $("[data-hackerrank]").click();
     $("#oa-agree").click();
+    if ($("#oa-full")) $("#oa-full").checked = false;
     $("#oa-start").click();
     check("then the test, with a full minute", [stage(), $("#countdown").textContent], ["running", "1:00"]);
     check("the cursor is not put in the box", document.activeElement === $("#typed-answer"), false);
@@ -1417,9 +1418,17 @@ function hackerrankTests() {
     $("#typed-form").dispatchEvent(new Event("submit", { cancelable: true }));
     check("Enter does not save", [run().cursor, run().items[0].value], [0, null]);
     $("#oa-save").click();
-    check("the button does", [run().cursor, run().items[0].value], [1, 5]);
+    check("the button does, and asks before moving on", [run().cursor, run().items[0].value, $("#oa-ask").hidden], [0, 5, false]);
+    $("#oa-no").click();
+    $("#typed-answer").value = "6";
     $("#oa-save").click();
-    check("an empty box goes straight on", [run().cursor, run().items[1].value], [2, null]);
+    check("staying lets you change it", [run().cursor, run().items[0].value], [0, 6]);
+    $("#oa-yes").click();
+    check("confirming moves on", [run().cursor, $("#oa-ask").hidden, $("#typed-answer").value], [1, true, ""]);
+    $("#oa-save").click();
+    check("an empty section is pointed out", /not answered/.test($("#oa-ask").textContent), true);
+    $("#oa-yes").click();
+    check("and can be left", [run().cursor, run().items[1].value], [2, null]);
 
     const level = () => $("#oa-alert").dataset.level, seen = [level()];
     wait(42000); seen.push(level());
@@ -1428,10 +1437,39 @@ function hackerrankTests() {
     $("#typed-answer").value = "7";
     wait(10000);
     check("an answer not saved in time is lost", [run().cursor, run().items[2].lost, level()], [3, "7", ""]);
+    $("#typed-answer").value = "8";
+    $("#oa-save").click();
+    wait(61000);
+    check("time runs out behind the question too, but what was saved counts",
+      [run().cursor, run().items[3].value, run().items[3].lost, $("#oa-ask").hidden], [4, 8, null, true]);
+
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    check("leaving the window brings up a warning", $(".oa-veil.guard").hidden, false);
+    $(".oa-veil.guard button").click();
+    check("which can be dismissed", $(".oa-veil.guard").hidden, true);
 
     $("#oa-submit").click();
+    check("submitting early counts what is unanswered", /^\s*15 sections have no answer/.test($("#oa-ask").textContent), true);
+    $("#oa-yes").click();
+    check("the results say you left", /You left the test once/.test($("#view").textContent), true);
     check("submitting shows the usual results", [stage(), !!$(".oa"), !!$(".typed-results")], ["results", false, true]);
     check("and the sitting is stored like any other", [QStore.tests().length, QStore.tests()[0].formatId, QStore.tests()[0].hackerrank], [1, "five-rings-oa", true]);
+    $("#typed-again").click();
+
+    $("[data-hackerrank]").click();
+    $("#oa-agree").click();
+    if ($("#oa-full")) $("#oa-full").checked = false;
+    $("#oa-pause").checked = true;
+    $("#oa-start").click();
+    const held = () => [$("#typed-answer").disabled, $("#qtext").classList.contains("oa-wait")];
+    check("with the pause on, the question is held back", held(), [true, true]);
+    wait(10000);
+    check("for ten of its sixty seconds", [held(), $("#countdown").textContent], [[false, false], "0:50"]);
+    wait(50000);
+    check("and again at the next one", [run().cursor, held()], [1, [true, true]]);
+    $("#oa-submit").click();
+    $("#oa-yes").click();
     $("#typed-again").click();
   } finally {
     window.confirm = ask;

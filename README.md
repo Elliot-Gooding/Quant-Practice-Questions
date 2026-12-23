@@ -333,18 +333,23 @@ by the tag `five rings`.
 ### HackerRank mode
 
 The real test is sat on HackerRank, so the Five Rings panel has a second button
-that runs the same paper on a screen that works like HackerRank's: instructions
-and a declaration first, then the whole window, light by default, with the
-question on the left, the answer on the right, a row of closed and open sections,
-**Save & Proceed**, and an orange and then a red alert as the minute runs down.
+that runs the same paper on a screen that behaves like HackerRank's:
 
-It gives less help than the normal screen. You click the box yourself, Enter does
-not save, and saving an empty box moves on. The results and the Stats tab treat
+- instructions and integrity guidelines to accept, then the question on the left
+  and a blank to click on the right;
+- **Save & Proceed**, then a confirmation, because the section cannot be
+  reopened. The clock runs on behind it, so allow a second or two;
+- an orange and then a red alert as the minute runs down;
+- full screen, no pasting, and a warning if you leave the window. The results say
+  how often you did. This can be switched off;
+- optionally, the ten-second pause before each question that one source reports.
+
+Nothing puts the cursor in the box and Enter does not save. The Stats tab treats
 it like any other sitting.
 
 It is not a pixel copy and carries no HackerRank branding. `oa-screen.js` lists
-what comes from HackerRank's own help pages, what candidates report and what is a
-guess. To offer it on another typed format, add `platform: "hackerrank"`.
+what is documented by HackerRank, what candidates report, what is disputed and
+what is a guess. To offer it on another typed format, add `platform: "hackerrank"`.
 
 ### The last-step drill
 
@@ -494,7 +499,7 @@ questions/           the bank, 779 questions, one file per kind:
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
                        questions-five-rings.js       170 one-minute questions with typed answers
-tests.html           open it in a browser; it runs ~350 self checks and says
+tests.html           open it in a browser; it runs ~360 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```

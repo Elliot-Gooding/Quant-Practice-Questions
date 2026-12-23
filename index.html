@@ -405,6 +405,16 @@
   .oa #typed-answer { flex: none; width: 100%; background: var(--panel); color: var(--ink); }
   .oa #typed-message { flex-basis: auto; }
   .oa .padkeys { flex-basis: auto; }
+  .oa-wait { color: var(--muted); }
+  .oa-opts { margin: 1.5rem 0 0; padding: 0; border: 0; }
+  .oa-opts legend { font-weight: 600; padding: 0; }
+  .oa-opts .oa-agree { margin: .5rem 0 0; }
+  .oa-veil { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 1rem; background: rgba(10,16,28,.55); }
+  .oa-veil.guard { z-index: 3; }
+  .oa-veil[hidden] { display: none; }
+  .oa-dialog { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 1.5rem; width: min(26rem, 100%); }
+  .oa-dialog p { margin: 0 0 1.25rem; }
+  .oa-dialog div { display: flex; justify-content: flex-end; gap: .5rem; }
   .oa-foot { margin-top: auto; display: flex; justify-content: flex-end; }
 
   .oa-brief { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
