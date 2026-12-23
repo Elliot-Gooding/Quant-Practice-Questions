@@ -355,6 +355,69 @@
   .run-actions nav.actions:first-child { flex: 1 1 auto; }
 
   /* --------------------------------------------------------------------------
+     HACKERRANK MODE (oa-screen.js). Covers the page; light unless you ask for
+     dark, by swapping the palette for everything inside it. */
+  .oa {
+    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.5;
+  }
+  .oa[data-theme="light"] {
+    --bg: #f3f5f8; --panel: #ffffff; --panel-edge: #d3d9e3; --ink: #1c2434; --muted: #586376;
+    --accent: #2c5cc5; --accent-ink: #ffffff; --warn: #9a5200; --bad: #b3261e;
+    color-scheme: light;
+  }
+  body:has(.oa) { overflow: hidden; }
+  body:has(.oa) header, body:has(.oa) footer { display: none; }
+  .oa h2 { font-size: 20px; margin: 0 0 1rem; }
+  .oa button { min-height: 40px; white-space: nowrap; }
+  .oa .primary:disabled { color: var(--accent-ink); opacity: .55; }
+
+  .oa-top {
+    display: flex; align-items: center; gap: .75rem; flex: none;
+    padding: calc(.5rem + env(safe-area-inset-top)) 1rem .5rem;
+    background: var(--panel); border-bottom: 1px solid var(--panel-edge);
+  }
+  .oa-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .oa-tag { font-size: 12px; color: var(--muted); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 1px 6px; }
+  .oa-clock { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 14px; }
+  .oa-clock b { color: var(--ink); font-size: 20px; font-weight: 600; margin-right: .25rem; }
+
+  .oa-alert { flex: none; padding: .4rem 1rem; font-size: 14px; font-weight: 600; text-align: center; color: #fff; }
+  .oa-alert[data-level="soon"] { background: #a85a00; }
+  .oa-alert[data-level="now"] { background: #b3261e; }
+  .oa-alert[data-level=""] { visibility: hidden; }
+
+  .oa-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1fr); }
+  .oa-rail { list-style: none; margin: 0; padding: .5rem; overflow: auto; border-right: 1px solid var(--panel-edge); }
+  .oa-rail li {
+    display: grid; place-items: center; height: 34px; margin-bottom: 4px; border-radius: 6px;
+    font-size: 14px; color: var(--muted); border: 1px solid transparent;
+  }
+  .oa-rail li[data-state="saved"] { background: var(--panel-edge); color: var(--ink); }
+  .oa-rail li[data-state="missed"] { text-decoration: line-through; }
+  .oa-rail li[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 600; background: var(--panel); }
+  .oa-question, .oa-answer { overflow: auto; padding: 1.5rem; }
+  .oa-question { background: var(--panel); border-right: 1px solid var(--panel-edge); }
+  .oa-question #qtext { font-size: 18px; line-height: 1.6; }
+  .oa-answer { display: flex; flex-direction: column; }
+  .oa-answer label { font-weight: 600; margin-bottom: .5rem; }
+  .oa #typed-form { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; margin: 0; flex: 1; }
+  .oa #typed-answer { flex: none; width: 100%; background: var(--panel); color: var(--ink); }
+  .oa #typed-message { flex-basis: auto; }
+  .oa .padkeys { flex-basis: auto; }
+  .oa-foot { margin-top: auto; display: flex; justify-content: flex-end; }
+
+  .oa-brief { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .oa-side { padding: 2.5rem 2rem; background: var(--panel); border-right: 1px solid var(--panel-edge); display: flex; flex-direction: column; }
+  .oa-side h2 { font-size: 26px; line-height: 1.25; }
+  .oa-side dl { margin: auto 0 0; display: flex; gap: 2rem; }
+  .oa-side dt { font-size: 13px; color: var(--muted); }
+  .oa-side dd { margin: 0; font-size: 20px; }
+  .oa-main { padding: 2.5rem 2rem; max-width: 42rem; }
+  .oa-main li { margin-bottom: .5rem; }
+  .oa-agree { display: flex; gap: .6rem; align-items: baseline; margin: 1.5rem 0; }
+
+  /* --------------------------------------------------------------------------
      TOUCH. No keyboard, so no keyboard hints; no hover; fingers, not a cursor.
      Double-tap zoom is off on anything tappable: on a six-second question a
      quick second tap would zoom the page instead of answering. */
@@ -537,6 +600,26 @@
     footer { margin-top: 1.5rem; }
   }
 
+  /* The same test on a narrow screen: question above, answer below, and the
+     sections in a strip along the top. */
+  @media (max-width: 640px) {
+    .oa-top { gap: .5rem; }
+    .oa-name { flex: 0 1 auto; }
+    .oa-tag, .oa-clock span { display: none; }
+    .oa-top button { padding: 6px 10px; font-size: 14px; }
+    .oa-body { display: flex; flex-direction: column; overflow: auto; }
+    .oa-rail { display: flex; gap: 4px; flex: none; border-right: 0; border-bottom: 1px solid var(--panel-edge); }
+    .oa-rail li { flex: 0 0 34px; margin: 0; }
+    .oa-question { flex: none; overflow: visible; border-right: 0; border-bottom: 1px solid var(--panel-edge); padding: 1rem; }
+    .oa-answer { flex: 1 0 auto; overflow: visible; padding: 1rem; }
+    .oa-foot { margin-top: .5rem; }
+    .oa-foot button { flex: 1; min-height: 48px; }
+    .oa-brief { display: block; }
+    .oa-side { border-right: 0; border-bottom: 1px solid var(--panel-edge); padding: 1.25rem 1rem; }
+    .oa-side dl { margin-top: 1rem; }
+    .oa-main { padding: 1.25rem 1rem 2rem; }
+  }
+
   /* On its side there is width to spare and no height: options two abreast. */
   @media (max-height: 480px) and (pointer: coarse) and (min-width: 560px) {
     .sprint .options { grid-template-columns: repeat(4, 1fr); }
@@ -582,6 +665,7 @@
 <script src="app.js"></script>
 <script src="view-practice.js"></script>
 <script src="view-interview.js"></script>
+<script src="oa-screen.js"></script>
 <script src="view-typed.js"></script>
 <script src="view-test.js"></script>
 <script src="view-stats.js"></script>

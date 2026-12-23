@@ -7,6 +7,7 @@
      tests      one record per completed test paper
      cursors    where sequential practice had got to, per filter
      prefs      last-used mode and filters
+     asked      what each generator has asked lately, so that it can avoid it
 
    localStorage on file:// is per-file and easy to lose (clearing site data, a
    different browser, moving the folder). Nothing here assumes it survives:
@@ -27,10 +28,15 @@ const QStore = (function () {
   // Attempts are tiny, but this runs for years on a 5MB budget. Oldest go first.
   const MAX_ATTEMPTS = 20000;
 
+  // Per generator. The last-step drill asks 20 a sitting, two or so of a kind,
+  // so this is a hundred sittings. It has to stay well inside the smallest pool
+  // of any one kind (about 400), and 2000 over 14 kinds is 143 of each.
+  const MAX_ASKED = 2000;
+
   const OUTCOMES = ["correct", "wrong", "skipped", "ungraded"];
 
   function blank() {
-    return { schema: SCHEMA, attempts: [], tests: [], cursors: {}, prefs: {} };
+    return { schema: SCHEMA, attempts: [], tests: [], cursors: {}, prefs: {}, asked: {} };
   }
 
   let persistent = true;
@@ -63,6 +69,9 @@ const QStore = (function () {
     if (Array.isArray(d.tests)) out.tests = d.tests.filter(t => t && t.id);
     if (d.cursors && typeof d.cursors === "object") out.cursors = d.cursors;
     if (d.prefs && typeof d.prefs === "object") out.prefs = d.prefs;
+    if (d.asked && typeof d.asked === "object")
+      for (const id of Object.keys(d.asked))
+        if (Array.isArray(d.asked[id])) out.asked[id] = d.asked[id].filter(k => typeof k === "string").slice(-MAX_ASKED);
     return out;
   }
 
@@ -277,6 +286,19 @@ const QStore = (function () {
     save();
   }
 
+  /* ---- Generated questions asked lately -------------------------------------- */
+
+  function askedLately(generatorId) {
+    return new Set(data.asked[generatorId] || []);
+  }
+
+  /* Newest last, each once, oldest dropped first. */
+  function noteAsked(generatorId, keys) {
+    const fresh = new Set(keys);
+    data.asked[generatorId] = (data.asked[generatorId] || []).filter(k => !fresh.has(k)).concat([...fresh]).slice(-MAX_ASKED);
+    save();
+  }
+
   /* ---- Export / import / reset ---------------------------------------------- */
 
   function exportJSON() {
@@ -287,6 +309,7 @@ const QStore = (function () {
       tests: data.tests,
       cursors: data.cursors,
       prefs: data.prefs,
+      asked: data.asked,
     }, null, 2);
   }
 
@@ -332,6 +355,11 @@ const QStore = (function () {
     for (const t of clean.tests) if (!haveTests.has(t.id)) data.tests.push(t);
 
     Object.assign(data.cursors, clean.cursors);
+    // What was asked here counts as the more recent.
+    for (const id of Object.keys(clean.asked)) {
+      const here = data.asked[id] || [], mine = new Set(here);
+      data.asked[id] = clean.asked[id].filter(k => !mine.has(k)).concat(here).slice(-MAX_ASKED);
+    }
     save();
     return { ok: true, added, skipped, replaced: false };
   }
@@ -348,6 +376,7 @@ const QStore = (function () {
     questionStats, needsReview, reviewSet, overallStats,
     getCursor, setCursor, cursorKey,
     prefs, setPref,
+    askedLately, noteAsked,
     exportJSON, importJSON, reset,
     get persistent() { return persistent; },
     OUTCOMES,

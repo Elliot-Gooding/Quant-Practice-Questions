@@ -22,6 +22,11 @@
    A format with typed.showWorking is a drill: after every answer the clock
    stops and the quickest route is shown, and the next question waits for you.
 
+   HACKERRANK MODE is the same paper behind a different screen (oa-screen.js):
+   instructions first, then a full-window test with the question on one side and
+   the answer on the other. It gives less help. Nothing puts the cursor in the
+   box, Enter does not save, and saving an empty box goes straight on.
+
    What is stored when it ends is an ordinary test record, so the Stats tab
    charts it like any other paper.
    ========================================================================== */
@@ -33,7 +38,7 @@ const QTyped = (function () {
   let root = null;
   let format = null;
   let run = null;
-  let stage = "idle";           // idle | running | working | results
+  let stage = "idle";           // idle | brief | running | working | results
   let ticker = null;
   let onExit = null;
 
@@ -65,7 +70,7 @@ const QTyped = (function () {
         ${f.sheet ? `<details class="sheet"><summary class="subtle">Numbers and shortcuts to know cold</summary>
           <div class="detail">${f.sheet}</div></details>` : ""}
         <p class="subtle">${generated ? (ready
-          ? "Every sitting is new numbers, made on the spot, so it never repeats."
+          ? "New numbers every sitting, and nothing repeated from your last hundred sittings."
           : `<span class="warnc">The generator "${QApp.escapeHtml(f.generator)}" is not loaded — check the script tags in index.html.</span>`)
           : `${pool.length} questions in the bank fit this paper${
           short ? ` — <span class="warnc">${short} short of a full one</span>` : ""}.${
@@ -77,13 +82,14 @@ const QTyped = (function () {
             : !pool.length ? `<button disabled>Not enough questions yet</button>`
             : short ? `<button data-short="${f.id}">Start a shortened paper (${pool.length} questions)</button>`
             : `<button class="primary" data-start="${f.id}">Start ${name}</button>`}
+          ${f.platform === "hackerrank" && ready ? `<button data-hackerrank="${f.id}">HackerRank mode</button>` : ""}
         </nav>
       </div>`;
   }
 
   /* ---- Running ------------------------------------------------------------------ */
 
-  function start(fmt, node, questions, exit) {
+  function start(fmt, node, questions, exit, hackerrank) {
     if (!questions.length) return false;
     root = node;
     format = fmt;
@@ -96,6 +102,7 @@ const QTyped = (function () {
       startedAt: now,
       endedAt: null,
       limitMs: fmt.typed.secondsPerQuestion * 1000,
+      hackerrank: !!hackerrank,
       cursor: 0,
       openedAt: now,              // when the question on screen appeared
       made: new Map(questions.filter(q => q.generated).map(q => [q.id, q])),
@@ -108,11 +115,17 @@ const QTyped = (function () {
         timeMs: 0,
       })),
     };
+    if (run.hackerrank) { stage = "brief"; render(); }
+    else begin();
+    return true;
+  }
+
+  function begin() {
+    run.startedAt = run.openedAt = Date.now();
     run.items[0].reached = true;
     stage = "running";
     ticker = setInterval(tick, 200);
     render();
-    return true;
   }
 
   const current = () => run.items[run.cursor];
@@ -156,6 +169,7 @@ const QTyped = (function () {
     const node = box();
     if (!node) return;
     const text = node.value.trim();
+    if (!text && run.hackerrank) return leave();
     if (!text) return say("Type a number first, or skip.");
     const value = QBank.parseTyped(text);
     if (value === null) return say("That does not read as a number. Try 12.5, 5/36 or 3.2e7.");
@@ -194,6 +208,7 @@ const QTyped = (function () {
     const node = root && root.querySelector("#countdown");
     if (!node) return;
     const left = Math.max(0, leftMs());
+    if (run.hackerrank) QOaScreen.paint(root, left / 1000);
     node.textContent = QApp.fmtClock(Math.ceil(left / 1000));
     node.classList.toggle("warn", left > 0 && left <= run.limitMs * WARN_AT);
     const bar = root.querySelector("#fuse");
@@ -248,6 +263,7 @@ const QTyped = (function () {
       counts,
       autoSubmitted: false,
       generated: run.made.size > 0,
+      hackerrank: run.hackerrank,
       items: run.items.map(i => ({
         qid: i.qid, answered: null, typed: i.value, lost: i.lost, outcome: outcomeOf(i),
         timeMs: i.timeMs, flagged: false, kind: kindOf(find(i.qid)),
@@ -263,7 +279,8 @@ const QTyped = (function () {
 
   function render() {
     if (!root || !run) return;
-    if (stage === "running") renderRunning();
+    if (stage === "brief") renderBrief();
+    else if (stage === "running") run.hackerrank ? renderHackerrank() : renderRunning();
     else if (stage === "working") renderWorking();
     else if (stage === "results") renderResults();
   }
@@ -326,6 +343,24 @@ const QTyped = (function () {
     QApp.toTop();
     box().focus();
     QApp.setStatus("<span class=\"keys\"><kbd>Enter</kbd> saves and moves on. </span>Decimals, fractions such as 5/36 and 3.2e7 are all read.");
+  }
+
+  function renderBrief() {
+    QOaScreen.brief(root, format, { start: begin, back: leaveToTests });
+    QApp.setStatus("");
+  }
+
+  function renderHackerrank() {
+    const q = find(current().qid);
+    QOaScreen.question(root, format, {
+      index: run.cursor, count: run.items.length, html: q.question,
+      saved: run.items.map(i => i.value !== null),
+      save,
+      submit: () => {
+        if (window.confirm("Submit the test? You cannot come back to it.")) finish();
+      },
+    });
+    paintClock();
   }
 
   function renderWorking() {
@@ -495,6 +530,7 @@ const QTyped = (function () {
       if (!e.repeat) next();                  // not the tail of the Enter that saved
       return true;
     }
+    if (run && run.hackerrank && (stage === "running" || stage === "brief")) return false;
     if (stage !== "running" || !/^[\d.\-]$/.test(e.key)) return false;
     const node = box();
     if (!node) return false;

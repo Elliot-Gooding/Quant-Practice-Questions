@@ -86,11 +86,19 @@ QApp.register((function () {
     if (!QInterview.start(fmt, root, takeBack)) screen = "start";
   }
 
-  function startTyped(fmt, count) {
+  /* A paper from a generator, kept clear of what it asked in earlier sittings. */
+  function generate(generator, count) {
+    if (!generator.remember) return generator.make(count);
+    const questions = generator.make(count, null, QStore.askedLately(generator.id));
+    QStore.noteAsked(generator.id, questions.map(generator.remember));
+    return questions;
+  }
+
+  function startTyped(fmt, count, hackerrank) {
     screen = "guest";
     guest = QTyped;
     const generator = generatorOf(fmt);
-    if (!QTyped.start(fmt, root, generator ? generator.make(count) : drawPaper(fmt, count), takeBack)) screen = "start";
+    if (!QTyped.start(fmt, root, generator ? generate(generator, count) : drawPaper(fmt, count), takeBack, hackerrank)) screen = "start";
   }
 
   /* The question behind a paper item. Generated questions live only in the run
@@ -159,7 +167,7 @@ QApp.register((function () {
   function startRun(fmt, count, timeLimitSec) {
     if (fmt.typed) return startTyped(fmt, count);
     const generator = generatorOf(fmt);
-    const questions = generator ? generator.make(count) : drawPaper(fmt, count);
+    const questions = generator ? generate(generator, count) : drawPaper(fmt, count);
     if (!questions.length) return;
 
     format = fmt;
@@ -424,6 +432,12 @@ QApp.register((function () {
       button.addEventListener("click", () => {
         const f = QFormats.get(button.dataset.start);
         startRun(f, f.questionCount, f.timeLimitSec);
+      });
+
+    for (const button of root.querySelectorAll("[data-hackerrank]"))
+      button.addEventListener("click", () => {
+        const f = QFormats.get(button.dataset.hackerrank);
+        startTyped(f, f.questionCount, true);
       });
 
     for (const button of root.querySelectorAll("[data-short]"))
