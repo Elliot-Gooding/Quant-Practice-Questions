@@ -442,8 +442,34 @@ one for small screens, upright or on their side. What differs:
 - A formula too wide for the screen scrolls sideways by itself. `QApp.fitMath()`
   finds those; call it after revealing maths that was hidden.
 
-Practice history is kept by each browser separately, so a phone and a laptop do
-not share it. Export on one and import on the other to combine them.
+Practice history is kept by each browser separately. To share it, see
+[Syncing devices](#syncing-devices).
+
+## Syncing devices
+
+**Stats → Set up sync** keeps the history on your phone and your laptop in step.
+It is optional and personal: someone who has not linked anything keeps their
+history in their own browser, and their page never contacts GitHub's API.
+
+The shared copy is `history.json` in a **private** GitHub repository of your own.
+The page walks you through making the repository and a key for it, then shows a
+code for your phone to scan.
+
+- **Who can touch it.** Only a device with the key. The key should be a
+  fine-grained token for that one repository with *Contents: read and write*;
+  classic tokens are refused. It stays in the browser's `localStorage`, and is not
+  in exports, the synced file or this code. Nothing is sent to a public repository.
+- **Merging.** Attempts and tests from every device are joined. *In order* carries
+  on from wherever you moved last. Filters and other settings stay per device.
+- **Erase all progress** erases on every linked device. The repository keeps old
+  versions, so a mistake can be undone from its commit history.
+- **A lost phone.** Delete the key on GitHub under Settings → Developer settings →
+  Personal access tokens, then link again with a new one.
+- **The key expires** after a year. The Stats tab gets an amber dot when syncing
+  has stopped, and says why.
+
+`sync.js` talks to GitHub; `QStore.snapshot()` and `QStore.absorb()` do the
+merging. `vendor/qrcode.js` draws the code (qrcode-generator 2.0.4, MIT).
 
 ## What gets recorded
 
@@ -460,8 +486,8 @@ skipped, or went over the target time — so fixing a question retires it.
 
 ## Your data
 
-Everything lives in this browser's `localStorage`, for this folder, and nowhere
-else. Moving the folder, clearing site data or switching browser loses it.
+Unless you [sync your devices](#syncing-devices), everything lives in this
+browser's `localStorage`, for this folder, and nowhere else. Moving the folder, clearing site data or switching browser loses it.
 Export from the Stats tab now and again. Import merges by default rather than
 replacing.
 
@@ -499,7 +525,7 @@ questions/           the bank, 779 questions, one file per kind:
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
                        questions-five-rings.js       170 one-minute questions with typed answers
-tests.html           open it in a browser; it runs ~360 self checks and says
+tests.html           open it in a browser; it runs ~380 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```

@@ -40,6 +40,8 @@
 <script src="questions/questions-wincent.js"></script>
 <script src="questions/questions-five-rings.js"></script>
 <script src="store.js"></script>
+<script src="sync.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 <script src="view-practice.js"></script>
 <script src="view-interview.js"></script>
@@ -1477,9 +1479,84 @@ function hackerrankTests() {
   }
 }
 
+/* Merging two devices. QStore plays one and then the other: `phone` and
+   `laptop` are snapshots. The conversation with GitHub is not covered here. */
+function syncTests() {
+  section("syncing devices");
+  const rec = (qid, extra) => QStore.recordAttempt(Object.assign({ qid, outcome: "correct", timeMs: 1 }, extra));
+  const text = () => QStore.snapshot().text;
+  const seen = () => QStore.attempts().map(a => a.qid).sort().join(" ");
+  const fresh = () => { QStore.reset(); QStore.absorb(blank, { join: true }); };
+  QStore.reset();
+  const blank = JSON.stringify(Object.assign(JSON.parse(text()), { erased: { n: 0, at: 0 } }));
+
+  fresh();
+  rec("a"); rec("b");
+  QStore.recordTest({ id: "t-1", endedAt: Date.now() });
+  QStore.noteAsked("g", ["x", "y"]);
+  const laptop = text();
+  check("a snapshot holds no preferences", "prefs" in JSON.parse(laptop), false);
+
+  fresh();
+  rec("c");
+  QStore.noteAsked("g", ["y", "z"]);
+  const phone = text();
+  check("merging joins both", [QStore.absorb(laptop).changed, seen(), QStore.tests().length], [true, "a b c", 1]);
+  check("and what was asked", [...QStore.askedLately("g")], ["x", "y", "z"]);
+  const merged = text();
+  check("a second time changes nothing", [QStore.absorb(laptop).changed, text() === merged], [false, true]);
+
+  fresh();
+  QStore.absorb(merged);
+  check("a device that takes it all in writes the same text", text() === merged, true);
+  fresh();
+  QStore.absorb(laptop); QStore.absorb(phone);
+  check("the order does not matter", seen(), "a b c");
+
+  fresh();
+  QStore.setCursor({ category: "logic" }, 3);
+  const later = JSON.parse(text());
+  later.cursors["logic|*|*"] = 9; later.cursorAt["logic|*|*"] = Date.now() + 1000;
+  QStore.absorb(JSON.stringify(later));
+  check("the place that moved last wins", QStore.getCursor({ category: "logic" }), 9);
+  later.cursors["logic|*|*"] = 1; later.cursorAt["logic|*|*"] = 5;
+  QStore.absorb(JSON.stringify(later));
+  check("an older one does not", QStore.getCursor({ category: "logic" }), 9);
+
+  fresh();
+  rec("old", { ts: Date.now() - 5000 });
+  const before = text();
+  QStore.reset();
+  rec("new", { ts: Date.now() + 5 });
+  const erased = text();
+  QStore.absorb(before);
+  check("what was erased does not come back from another device", seen(), "new");
+  fresh();
+  rec("old", { ts: Date.now() - 5000 }); rec("since", { ts: Date.now() + 5000 });
+  QStore.absorb(erased);
+  check("an erase reaches the others, sparing what came after it", seen(), "new since");
+  fresh();
+  rec("old", { ts: Date.now() - 5000 });
+  QStore.absorb(erased, { join: true });
+  check("but linking a device never costs it anything", seen(), "new old");
+
+  check("a file that is not a history is refused", ["nonsense", "[]", "{}"].map(t => QStore.absorb(t).ok), [false, false, false]);
+  check("refusing changes nothing", seen(), "new old");
+
+  let calls = 0;
+  QStore.onChange(() => calls++);
+  QStore.setPref("mode", "random"); QStore.absorb(erased);
+  const quiet = calls;
+  rec("d");
+  check("only recording something asks for a sync", [quiet, calls], [0, 1]);
+  check("nothing is linked to begin with", QSync.status().linked, false);
+  QStore.reset();
+}
+
 window.addEventListener("load", () => {
   try {
     storeTests();
+    syncTests();
     validatorTests();
     practiceTests();
     testViewTests();

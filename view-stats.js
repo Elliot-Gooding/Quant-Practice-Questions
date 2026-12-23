@@ -21,11 +21,148 @@ QApp.register((function () {
   function mount(node) {
     root = node;
     render();
+    // Arrived from another device's code: the question is what you came for.
+    if (QSync.status().offer) setTimeout(() => {
+      const panel = root && root.querySelector("#sync");
+      if (panel) panel.scrollIntoView({ block: "center" });
+    }, 50);
   }
 
   function unmount() {
     root = null;
+    setup = false;
+    showing = false;
   }
+
+  /* ---- Sync ------------------------------------------------------------------- */
+
+  let setup = false;            // the three steps are open
+  let showing = false;          // the code for another device is on screen
+  let working = false;
+
+  function ago(ts) {
+    const min = Math.round((Date.now() - ts) / 60000);
+    return min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 1440 ? Math.round(min / 60) + " h ago"
+      : Math.round(min / 1440) + " days ago";
+  }
+
+  function syncPanel() {
+    const s = QSync.status(), esc = QApp.escapeHtml;
+    const where = s.linked ? `<b>${esc(s.owner)}/${esc(s.repo)}</b>` : "";
+    if (s.offer) return `
+      <h2>Link this device?</h2>
+      <p class="subtle">This would keep the history on this device in step with <b>${esc(s.offer.owner)}/${esc(s.offer.repo)}</b>,
+        a private GitHub repository. What is on both is joined together and nothing is lost.</p>
+      <p class="subtle">Only say yes if you made this link yourself. Anyone else's would send them your history.</p>
+      <nav class="actions"><button id="offer-yes" class="primary">Link this device</button><button id="offer-no">No</button></nav>
+      <p class="subtle" id="sync-message" role="status"></p>`;
+
+    if (s.linked) return `
+      <h2>Synced devices</h2>
+      <p class="subtle" id="sync-state">${syncState(s)}</p>
+      <p class="subtle">Your history is in ${where}, which only you can open. It syncs by itself.</p>
+      ${showing ? `<div class="linker">
+        <div id="link-code"></div>
+        <div><p class="subtle">Scan this with your phone's camera, then tap <b>Link this device</b>.</p>
+          <p class="subtle"><span class="warnc">Keep it to yourself.</span> Whoever has this code or link can read and change your history.</p>
+          <nav class="actions"><button id="link-copy">Copy the link instead</button></nav></div>
+      </div>` : ""}
+      <nav class="actions">
+        <button id="sync-now" class="primary">Sync now</button>
+        <button id="link-show">${showing ? "Hide the code" : "Link another device"}</button>
+        <button id="unlink" class="right">Unlink this device</button>
+      </nav>
+      <p class="subtle" id="sync-message" role="status"></p>`;
+
+    if (!setup) return `
+      <h2>Sync your devices</h2>
+      <p class="subtle">Have the same history on your phone and your laptop. It is kept in a private GitHub repository of
+        your own, so nobody else who uses this site can see it or change it.</p>
+      <nav class="actions"><button id="sync-setup" class="primary">Set up sync</button></nav>
+      <p class="subtle warnc" id="sync-message" role="status">${esc(s.problem)}</p>`;
+
+    return `
+      <h2>Sync your devices</h2>
+      <ol class="setup">
+        <li><a href="${QSync.NEW_REPO}" target="_blank" rel="noopener noreferrer">Make a private repository</a>.
+          The form is filled in; check that it says <b>Private</b> and press <b>Create repository</b>.</li>
+        <li><a href="${QSync.NEW_KEY}" target="_blank" rel="noopener noreferrer">Make a key for it</a>. Under
+          <b>Repository access</b> choose <b>Only select repositories</b> and pick <b>${QSync.REPO}</b>. Leave the rest, press
+          <b>Generate token</b> and copy it.</li>
+        <li>Paste the key here. It stays in this browser.
+          <form id="sync-form" autocomplete="off">
+            <label>Key <input id="sync-key" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+            <label>Repository <input id="sync-repo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="${QSync.REPO}"></label>
+            <button type="submit" class="primary">Link this device</button>
+          </form></li>
+      </ol>
+      <p class="subtle">You only do this once. The other device is linked by scanning a code. The key lasts a year.</p>
+      <p class="subtle" id="sync-message" role="status"></p>`;
+  }
+
+  function syncState(s) {
+    if (s.state === "broken") return `<span class="bad">Not syncing.</span> ${QApp.escapeHtml(s.problem)}
+      Nothing is lost: this device still has its history. To use a new key, unlink this device and set it up again.`;
+    if (s.state === "busy") return "Syncing…";
+    if (s.state === "offline") return `<span class="warnc">Waiting.</span> ${QApp.escapeHtml(s.problem)} It will try again by itself.`;
+    return `<span class="good">In step.</span>${s.at ? ` Last synced ${ago(s.at)}.` : ""}`;
+  }
+
+  function drawSync() {
+    const panel = root && root.querySelector("#sync");
+    if (!panel) return;
+    panel.innerHTML = syncPanel();
+    const on = (id, fn) => { const b = panel.querySelector("#" + id); if (b) b.addEventListener("click", fn); };
+    const say = (text, cls) => {
+      const node = root && root.querySelector("#sync-message");
+      if (node) { node.className = "subtle " + (cls || ""); node.textContent = text; }
+    };
+    // Buttons go dead while it runs; what is on the page is replaced after.
+    const run = async (button, job) => {
+      if (working) return;
+      working = true;
+      button.disabled = true;
+      say("Talking to GitHub…");
+      const wrong = await job();
+      working = false;
+      if (wrong) { button.disabled = false; return say(wrong, "bad"); }
+      if (root) { setup = false; render(); }
+    };
+
+    on("sync-setup", () => { setup = true; drawSync(); });
+    on("sync-now", () => QSync.sync());
+    on("offer-no", () => QSync.declineOffer());
+    on("offer-yes", e => run(e.currentTarget, QSync.acceptOffer));
+    on("link-show", () => { showing = !showing; drawSync(); });
+    on("link-copy", () => Promise.resolve().then(() => navigator.clipboard.writeText(QSync.linkAddress()))
+      .then(() => say("Copied. Open it on the other device.", "good"), () => say("The browser would not copy it.", "bad")));
+    on("unlink", () => {
+      if (!window.confirm("Unlink this device?\n\nIt keeps the history it has now, and stops syncing. Your other devices carry on.")) return;
+      showing = false;
+      QSync.disconnect();
+    });
+    const form = panel.querySelector("#sync-form");
+    if (form) form.addEventListener("submit", e => {
+      e.preventDefault();
+      run(form.querySelector("button"), () => QSync.connect(form.querySelector("#sync-key").value, form.querySelector("#sync-repo").value));
+    });
+    if (showing && panel.querySelector("#link-code")) {
+      const code = qrcode(0, "L");
+      code.addData(QSync.linkAddress());
+      code.make();
+      panel.querySelector("#link-code").innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: "Code that links another device" });
+    }
+  }
+
+  QSync.onStatus(() => {
+    const s = QSync.status();
+    QApp.flag("stats", s.state === "broken" ? "Sync has stopped" : "");
+    if (!root || working) return;
+    // Do not redraw the steps, or a half-typed key would vanish.
+    const line = root.querySelector("#sync-state");
+    if (line && s.linked) line.innerHTML = syncState(s);
+    else if (!setup) drawSync();
+  });
 
   /* ---- Small pieces ---------------------------------------------------------- */
 
@@ -380,12 +517,16 @@ QApp.register((function () {
           : `<p class="subtle">No tests sat yet.</p>`}
       </div>
 
+      <div class="panel" id="sync"></div>
+
       <div class="panel">
         <h2>Your data</h2>
-        <p class="subtle">
-          Everything above lives in this browser's local storage for this folder, and
+        <p class="subtle">${QSync.status().linked
+          ? `Everything above is in this browser and in your private repository. Erasing it erases it on every
+          linked device. An export is still worth keeping now and again.`
+          : `Everything above lives in this browser's local storage for this folder, and
           nowhere else. Moving the folder, clearing site data or switching browser
-          loses it. Export now and again.
+          loses it. Export now and again.`}
         </p>
         ${!QStore.persistent ? `<div class="banner"><b>Nothing is being saved.</b>
           This browser is blocking local storage, so this session will not be remembered.</div>` : ""}
@@ -398,6 +539,7 @@ QApp.register((function () {
         <p class="subtle" id="data-message"></p>
       </div>`;
 
+    drawSync();
     wireDataControls();
     wireCharts();
     QApp.setStatus("");
@@ -452,6 +594,7 @@ QApp.register((function () {
       if (!n) { message("There is nothing stored to erase.", ""); return; }
       if (!window.confirm(
         "Erase all " + n + " recorded attempts and every test result?\n\n" +
+        (QSync.status().linked ? "This erases them on every device you have linked.\n\n" : "") +
         "This cannot be undone. Export first if you might want them back.")) return;
       QStore.reset();
       render();
