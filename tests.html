@@ -43,6 +43,7 @@
 <script src="app.js"></script>
 <script src="view-practice.js"></script>
 <script src="view-interview.js"></script>
+<script src="oa-screen.js"></script>
 <script src="view-typed.js"></script>
 <script src="view-test.js"></script>
 <script src="view-stats.js"></script>
@@ -1213,7 +1214,24 @@ function drillTests() {
     faults.push(...QValidate.checkTypedGenerated(q));
   }
   check("a hundred drills re-mark clean", faults.slice(0, 3), []);
-  check("ten kinds, two of each in a drill", Object.values(kinds), Array(10).fill(200));
+  check("fourteen kinds, one or two of each in a drill", [Object.keys(kinds).length, (() => {
+    for (let p = 0; p < 50; p++) {
+      const n = {};
+      for (const q of g.make(20)) n[q.breakdown] = (n[q.breakdown] || 0) + 1;
+      if (Object.keys(n).length !== 14 || Math.max(...Object.values(n)) > 2) return n;
+    }
+    return "even";
+  })()], [14, "even"]);
+  check("every kind has at least 400 different questions", g.audit(12000).filter(k => k.distinct < 400), []);
+  check("a question asked lately is not asked again", (() => {
+    const asked = new Set();
+    let repeats = 0;
+    for (let s = 0; s < 100; s++) for (const q of g.make(20, null, asked)) {
+      if (asked.has(q.check.expr)) repeats++;
+      asked.add(q.check.expr);
+    }
+    return [asked.size, repeats];
+  })(), [2000, 0]);
 
   const good = g.make(1)[0];
   const broken = over => QValidate.checkTypedGenerated(Object.assign({}, good, over)).length > 0;
@@ -1227,9 +1245,12 @@ function drillTests() {
     [[1, 0], [2, 0], [3, 0], [1, 1], [0, 0]]);
   check("every route names a formula and has steps",
     g.make(40).every(q => /class="formula"/.test(q.solution) && (q.solution.match(/class="tag"/g) || []).length >= 1), true);
-  check("card fractions cancel crosswise before dividing", (() => {
-    for (;;) for (const q of g.make(20))
-      if (/frac\{7\}\{12\}/.test(q.question)) return /frac\{7\}\{22\}/.test(q.solution);
+  check("two draws cancel before multiplying", (() => {
+    for (let n = 0; n < 200;) for (const q of g.make(20)) if (q.breakdown === "draw two") {
+      n++;
+      if (!/>Cancel</.test(q.solution)) return q.question;
+    }
+    return true;
   })(), true);
   check("the wrong precision in the question is caught", broken({ question: "$1$ to 3 decimal places" }), true);
 
@@ -1239,6 +1260,13 @@ function drillTests() {
     QStore.reset();
     QApp.go("test", { force: true });
     $('[data-start="last-steps"]').click();
+    check("what a drill asks is remembered", QStore.askedLately("last-step").size, 20);
+    const copy = QStore.exportJSON();
+    check("and goes into an export", JSON.parse(copy).asked["last-step"].length, 20);
+    QStore.noteAsked("last-step", ["1+1"]);
+    QStore.importJSON(copy);
+    check("merging an import keeps both, the ones asked here newest",
+      [QStore.askedLately("last-step").size, [...QStore.askedLately("last-step")].pop()], [21, "1+1"]);
     const run = () => QTyped.state().run, stage = () => QTyped.state().stage;
     const q = () => run().made.get(run().items[run().cursor].qid);
     const send = text => { $("#typed-answer").value = text;
@@ -1363,6 +1391,92 @@ function touchTests() {
   }
 }
 
+/* HackerRank mode: the Five Rings paper behind the other screen. */
+function hackerrankTests() {
+  section("HackerRank mode");
+  const $ = s => document.querySelector(s);
+  const run = () => QTyped.state().run, stage = () => QTyped.state().stage;
+  const wait = ms => { run().openedAt -= ms; QTyped.tick(); };
+  const ask = window.confirm;
+  window.confirm = () => true;
+  try {
+    QStore.reset();
+    QApp.go("test", { force: true });
+    check("only the format sat there offers it", [...document.querySelectorAll("[data-hackerrank]")].map(b => b.dataset.hackerrank), ["five-rings-oa"]);
+    $("[data-hackerrank]").click();
+    check("instructions come first, with no clock running", [stage(), QTyped.inProgress(), $("#oa-start").disabled], ["brief", false, true]);
+    $("#oa-back").click();
+    check("and you can back out", !!$("[data-hackerrank]"), true);
+    $("[data-hackerrank]").click();
+    $("#oa-agree").click();
+    if ($("#oa-full")) $("#oa-full").checked = false;
+    $("#oa-start").click();
+    check("then the test, with a full minute", [stage(), $("#countdown").textContent], ["running", "1:00"]);
+    check("the cursor is not put in the box", document.activeElement === $("#typed-answer"), false);
+
+    $("#typed-answer").value = "5";
+    $("#typed-form").dispatchEvent(new Event("submit", { cancelable: true }));
+    check("Enter does not save", [run().cursor, run().items[0].value], [0, null]);
+    $("#oa-save").click();
+    check("the button does, and asks before moving on", [run().cursor, run().items[0].value, $("#oa-ask").hidden], [0, 5, false]);
+    $("#oa-no").click();
+    $("#typed-answer").value = "6";
+    $("#oa-save").click();
+    check("staying lets you change it", [run().cursor, run().items[0].value], [0, 6]);
+    $("#oa-yes").click();
+    check("confirming moves on", [run().cursor, $("#oa-ask").hidden, $("#typed-answer").value], [1, true, ""]);
+    $("#oa-save").click();
+    check("an empty section is pointed out", /not answered/.test($("#oa-ask").textContent), true);
+    $("#oa-yes").click();
+    check("and can be left", [run().cursor, run().items[1].value], [2, null]);
+
+    const level = () => $("#oa-alert").dataset.level, seen = [level()];
+    wait(42000); seen.push(level());
+    wait(10000); seen.push(level());
+    check("the alerts go nothing, orange, red", seen, ["", "soon", "now"]);
+    $("#typed-answer").value = "7";
+    wait(10000);
+    check("an answer not saved in time is lost", [run().cursor, run().items[2].lost, level()], [3, "7", ""]);
+    $("#typed-answer").value = "8";
+    $("#oa-save").click();
+    wait(61000);
+    check("time runs out behind the question too, but what was saved counts",
+      [run().cursor, run().items[3].value, run().items[3].lost, $("#oa-ask").hidden], [4, 8, null, true]);
+
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    check("leaving the window brings up a warning", $(".oa-veil.guard").hidden, false);
+    $(".oa-veil.guard button").click();
+    check("which can be dismissed", $(".oa-veil.guard").hidden, true);
+
+    $("#oa-submit").click();
+    check("submitting early counts what is unanswered", /^\s*15 sections have no answer/.test($("#oa-ask").textContent), true);
+    $("#oa-yes").click();
+    check("the results say you left", /You left the test once/.test($("#view").textContent), true);
+    check("submitting shows the usual results", [stage(), !!$(".oa"), !!$(".typed-results")], ["results", false, true]);
+    check("and the sitting is stored like any other", [QStore.tests().length, QStore.tests()[0].formatId, QStore.tests()[0].hackerrank], [1, "five-rings-oa", true]);
+    $("#typed-again").click();
+
+    $("[data-hackerrank]").click();
+    $("#oa-agree").click();
+    if ($("#oa-full")) $("#oa-full").checked = false;
+    $("#oa-pause").checked = true;
+    $("#oa-start").click();
+    const held = () => [$("#typed-answer").disabled, $("#qtext").classList.contains("oa-wait")];
+    check("with the pause on, the question is held back", held(), [true, true]);
+    wait(10000);
+    check("for ten of its sixty seconds", [held(), $("#countdown").textContent], [[false, false], "0:50"]);
+    wait(50000);
+    check("and again at the next one", [run().cursor, held()], [1, [true, true]]);
+    $("#oa-submit").click();
+    $("#oa-yes").click();
+    $("#typed-again").click();
+  } finally {
+    window.confirm = ask;
+    QStore.reset();
+  }
+}
+
 window.addEventListener("load", () => {
   try {
     storeTests();
@@ -1378,6 +1492,7 @@ window.addEventListener("load", () => {
     dashboardTests();
     formatCheckTests();
     touchTests();
+    hackerrankTests();
   } catch (e) {
     failures++;
     log.push("\nTHREW  " + (e && e.stack ? e.stack : e));

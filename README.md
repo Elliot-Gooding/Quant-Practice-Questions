@@ -330,24 +330,53 @@ paper takes questions you have not attempted first, so there are ten papers
 before anything repeats. To work through them one at a time, filter Practice
 by the tag `five rings`.
 
+### HackerRank mode
+
+The real test is sat on HackerRank, so the Five Rings panel has a second button
+that runs the same paper on a screen that behaves like HackerRank's:
+
+- instructions and integrity guidelines to accept, then the question on the left
+  and a blank to click on the right;
+- **Save & Proceed**, then a confirmation, because the section cannot be
+  reopened. The clock runs on behind it, so allow a second or two;
+- an orange and then a red alert as the minute runs down;
+- full screen, no pasting, and a warning if you leave the window. The results say
+  how often you did. This can be switched off;
+- optionally, the ten-second pause before each question that one source reports.
+
+Nothing puts the cursor in the box and Enter does not save. The Stats tab treats
+it like any other sitting.
+
+It is not a pixel copy and carries no HackerRank branding. `oa-screen.js` lists
+what is documented by HackerRank, what candidates report, what is disputed and
+what is a guess. To offer it on another typed format, add `platform: "hackerrank"`.
+
 ### The last-step drill
 
 **Finish the sum** on the Test tab is for when you can see the method and run
 out of time landing the number. It is twenty calculations at 40 seconds each,
-two of every kind, with new numbers every sitting:
+one or two of every kind, with new numbers every sitting:
 
 | kind | example | to |
 |---|---|---|
 | two-digit × | `14 × 27` | exactly |
 | ratio near 1 | `378 / 365` | 2 decimal places |
 | pairs over N | `28C2 × 1/365` | 2 decimal places |
-| card fractions | `39/51 × 26/50` | 2 decimal places |
+| draw two | `39/51 × 26/50`, `13/52 × 13/51` | 2 decimal places |
+| add fractions | `3/7 + 2/9` | 2 decimal places |
 | awkward ÷ | `37 / 53` | 2 decimal places |
 | × a constant | `45 ln 2` | nearest integer or 1 decimal place |
-| undo a log | `10^0.34` | 1 decimal place |
+| undo a log | `10^0.347`, `10^1.34`, `10^−0.66` | nearest integer to 2 decimal places |
+| take a log | `log 5800`, `ln 5800` | 1 or 2 decimal places |
 | power of e | `e^−0.41` | 1 or 2 decimal places |
 | square root | `√1280` | 1 decimal place |
-| small powers | `0.85^4` | 2 decimal places |
+| cube root | `∛450` | 1 decimal place |
+| std deviation | `√(180 × 1/6 × 5/6)` | 1 decimal place |
+| small powers | `0.85^4`, `1.03^7`, `(5/6)^4`, `1 − (5/6)^4` | 2 decimal places |
+
+Every kind can make at least 400 different questions, and the last 2000 asked are
+remembered and avoided, so nothing comes back for a hundred sittings. The list is
+kept with the rest of your history and goes into an export.
 
 After every answer it stops the clock and shows the quickest route: the formula
 it uses, then one step at a time, down to a number times a single digit, with
@@ -470,7 +499,7 @@ questions/           the bank, 779 questions, one file per kind:
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
                        questions-five-rings.js       170 one-minute questions with typed answers
-tests.html           open it in a browser; it runs ~330 self checks and says
+tests.html           open it in a browser; it runs ~360 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```

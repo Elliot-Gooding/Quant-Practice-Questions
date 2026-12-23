@@ -55,6 +55,8 @@
                     the clock and shows the quickest route before moving on.
      sheet          optional HTML; facts to learn, folded away on the start
                     screen.
+     platform       optional, "hackerrank": the real test is sat there, so the
+                    start screen also offers HackerRank mode (oa-screen.js).
    ========================================================================== */
 
 QFormats.add([
@@ -224,6 +226,7 @@ QFormats.add([
     questionCount: 17,
     timeLimitSec: 17 * 60,
     typed: { secondsPerQuestion: 60 },
+    platform: "hackerrank",
     marking: { correct: 1, incorrect: 0, skipped: 0 },
     categoryWeights: {
       "estimation": 6, "calculus": 2, "geometry": 2, "number theory": 2,
@@ -266,9 +269,10 @@ QFormats.add([
     typed: { secondsPerQuestion: 40, showWorking: true },
     marking: { correct: 1, incorrect: 0, skipped: 0 },
     generator: "last-step",
-    note: `The method is done; land the number. Two each of: two-digit products, ratios near 1,
-      pairs over 365, card fractions, awkward divisions, multiples of constants, undoing
-      logs, powers of $e$, square roots and small powers. The quickest route is shown after
+    note: `The method is done; land the number. One or two each of fourteen kinds: two-digit
+      products, ratios near 1, pairs over 365, drawing two, adding fractions, awkward divisions,
+      multiples of constants, taking and undoing logs, powers of $e$, square and cube roots,
+      standard deviations and small powers. The quickest route is shown after
       every answer, with the clock stopped. Only the two-digit products have to be exact, so
       round hard everywhere else.`,
   },

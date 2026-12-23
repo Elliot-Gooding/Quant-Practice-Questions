@@ -5,18 +5,27 @@
    is left is a calculation to land in your head. "28 people, so 28C2 / 365" is
    the easy half of a birthday question; 14 x 27 / 365 is the half this drills.
 
-   Ten kinds, equally often:
+   Fourteen kinds, dealt round evenly:
 
      two-digit ×        14 × 27
      ratio near 1       378 / 365
      pairs over N       28C2 × 1/365
-     card fractions     39/51 × 26/50
+     draw two           39/51 × 26/50, or 13/52 × 13/51
+     add fractions      3/7 + 2/9
      awkward ÷          37 / 53
      × a constant       45 ln 2
-     undo a log         10^0.34
+     undo a log         10^0.347, 10^1.34 or 10^−0.66
+     take a log         log 5800 or ln 5800
      power of e         e^−0.41
      square root        √1280
-     small powers       0.85^4
+     cube root          ∛450
+     std deviation      √(180 × 1/6 × 5/6)
+     small powers       0.85^4, 1.03^7, (5/6)^4 or 1 − (5/6)^4
+
+   NOT REPEATING. Every kind can make at least 400 different questions, and
+   make() takes a set of the ones asked lately (QStore keeps the list) and
+   steers round it. audit() at the bottom counts the pools; tests.html holds
+   them to that 400.
 
    Answers are typed, to a stated precision, and marked like any other typed
    question (numeric: { value, unit }).
@@ -192,12 +201,15 @@ QGenerators.add((function () {
       land: part.value, sense: `the top is ${up ? "bigger" : "smaller"}, so it is ${up ? "above" : "below"} 1` };
   }
 
+  /* What a pair might be spread over: years, dice, coins, decks, grids. */
+  const SPACES = [52, 64, 128, 144, 169, 216, 225, 250, 256, 343, 400, 512, 625, 729, 1296];
+
   function pairs(r) {
-    const n = r.int(14, 60), N = r.pick([365, 365, 216, 128]);
+    const n = r.int(9, 75), N = r.sign() < 0 ? 365 : r.pick(SPACES);
     // Just short of a whole number is easier counted down from it.
     const count = n * (n - 1) / 2, down = (count % N) / N >= 0.9;
     const whole = Math.floor(count / N) + (down ? 1 : 0), rest = Math.abs(count - whole * N);
-    if (n % 10 === 0 || !rest) return null;
+    if (n % 10 === 0 || !rest || count / N < 0.04 || count / N > 20) return null;
     const half = (n % 2 === 0 ? n : n - 1) / 2, odd = n % 2 === 0 ? n - 1 : n;
     const p = product(half, odd), part = whole ? share(rest, N, whole, down ? -1 : 1) : share(rest, N);
     return { ask: `\\binom{${n}}{2} \\times \\frac{1}{${N}}`, value: count / N, unit: 0.01, expr: `${n}*${n - 1}/2/${N}`,
@@ -213,14 +225,17 @@ QGenerators.add((function () {
       land: part.value };
   }
 
-  const DEALS = [[39, 51, 26, 50], [48, 52, 47, 51], [26, 52, 25, 51], [39, 52, 38, 51], [36, 52, 35, 51], [16, 52, 15, 51],
-    [40, 52, 39, 51], [28, 52, 27, 51], [12, 52, 11, 51], [13, 51, 39, 50], [30, 50, 29, 49], [45, 50, 44, 49], [35, 40, 34, 39],
-    [18, 30, 17, 29], [24, 36, 23, 35], [7, 12, 6, 11], [28, 36, 27, 35], [15, 20, 14, 19], [21, 27, 20, 26], [55, 60, 54, 59],
-    [22, 25, 21, 24], [5, 9, 4, 8], [16, 20, 15, 19], [14, 30, 13, 29], [10, 16, 9, 15], [12, 20, 11, 19], [8, 14, 7, 13],
-    [33, 45, 32, 44], [27, 40, 26, 39]];
+  /* Two draws without replacement, from a deck about half the time: both of one
+     sort (39/51 × 38/50) or one of each (13/52 × 26/51). */
+  function deal(r) {
+    const N = r.sign() < 0 ? r.pick([52, 52, 51, 50]) : r.int(9, 60), a = r.int(2, N - 1);
+    return r.int(1, 3) < 3 ? [a, N, a - 1, N - 1] : [a, N, r.int(2, Math.max(2, N - a)), N - 1];
+  }
 
   function cards(r) {
-    const [a, b, c, d] = r.pick(DEALS), steps = [], now = [a, b, c, d];
+    const [a, b, c, d] = deal(r), steps = [], now = [a, b, c, d];
+    const size = a * c / (b * d);
+    if (c > d || size < 0.04 || size > 0.94) return null;
     const both = v => `\\frac{${v[0]}}{${v[1]}} \\times \\frac{${v[2]}}{${v[3]}}`;
     // Any top with any bottom: each fraction with itself, then crosswise.
     for (const [top, bottom] of [[0, 1], [2, 3], [2, 1], [0, 3]]) {
@@ -231,6 +246,8 @@ QGenerators.add((function () {
       steps.push(step("Cancel", `${before} = ${both(now)}`, `${was[0]} and ${was[1]} both divide by ${g}`));
     }
     const top = now[0] * now[2], bottom = now[1] * now[3];
+    // Something has to cancel, and what is left has to be a sane division.
+    if (!steps.length || bottom > 700) return null;
     const notes = [productNote(now[0], now[2]), productNote(now[1], now[3])].filter(Boolean);
     steps.push(step("Multiply", `${both(now)} = \\frac{${top}}{${bottom}}`, notes.join(" and ")));
     const s = share(top, bottom);
@@ -238,6 +255,23 @@ QGenerators.add((function () {
     return { ask: both([a, b, c, d]), value: a * c / (b * d), unit: 0.01, expr: `${a}/${b}*${c}/${d}`,
       formulas: ["$\\frac{a}{b} \\times \\frac{c}{d} = \\frac{ac}{bd}$, cancelling any top with any bottom first"], steps, land: s.value,
       sense: `both fractions are below 1, so it is smaller than either` };
+  }
+
+  function addFractions(r) {
+    const b = r.int(3, 13), d = r.int(3, 13), a = r.int(1, b - 1), c = r.int(1, d - 1);
+    if (b === d || gcd(a, b) > 1 || gcd(c, d) > 1) return null;
+    const bottom = b * d / gcd(b, d), up = r.sign() > 0, sign = up ? "+" : "-";
+    const x = a * bottom / b, y = c * bottom / d, top = up ? x + y : x - y;
+    if (top / bottom < 0.04 || top / bottom > 0.94) return null;
+    const ask = `\\frac{${a}}{${b}} ${sign} \\frac{${c}}{${d}}`, s = share(top, bottom);
+    return { ask, value: top / bottom, unit: 0.01, expr: `${a}/${b}${sign}${c}/${d}`,
+      formulas: [`$\\frac{a}{b} ${sign} \\frac{c}{d} = \\frac{ad ${sign} bc}{bd}$, or a smaller bottom if both go into one`],
+      steps: [
+        step("Same bottom", `${ask} = \\frac{${x}}{${bottom}} ${sign} \\frac{${y}}{${bottom}}`,
+          `$${a} \\times ${bottom / b} = ${x}$ and $${c} \\times ${bottom / d} = ${y}$`),
+        step(up ? "Add" : "Take off", `${x} ${sign} ${y} = ${top}`),
+        { part: `Divide ${top} by ${bottom}` }, ...s.steps],
+      land: s.value };
   }
 
   function divide(r) {
@@ -290,24 +324,56 @@ QGenerators.add((function () {
     [5, 0.699, "$1 - \\log 2$, where $1 - 0.301 = 0.699$"], [6, 0.778, "$\\log 2 + \\log 3$, where $0.301 + 0.477 = 0.778$"], [7, 0.845],
     [8, 0.903, "$3\\log 2$, where $3 \\times 0.301 = 0.903$"], [9, 0.954, "$2\\log 3$, where $2 \\times 0.477 = 0.954$"]];
 
+  const nearestLog = x => LOGS.reduce((best, l) => Math.abs(l[1] - x) < Math.abs(best[1] - x) ? l : best);
+
   function undoLog(r) {
-    const x = r.int(5, 96) / 100;
-    const [n, log, how] = LOGS.reduce((best, l) => Math.abs(l[1] - x) < Math.abs(best[1] - x) ? l : best);
+    // Two places or three, and a whole number of tens to put back at the end.
+    const x = r.sign() < 0 ? r.int(5, 96) / 100 : r.int(50, 965) / 1000, tens = r.pick([0, 0, 1, -1]);
+    const [n, log, how] = nearestLog(x);
     const gap = round(x - log, 3), size = Math.abs(gap), up = gap > 0, sign = up ? "+" : "-";
     const two = round(2 * size, 4), three = round(0.3 * size, 4), extra = round(two + three, 3);
     if (!extra) return null;
     const whole = Math.floor(n), rest = Math.round(10 * (n - whole)), exact = n * extra, change = round(exact, 2);
-    const land = round(up ? n + change : n - change, 2);
-    return { ask: `10^{${x}}`, value: Math.pow(10, x), unit: 0.1, expr: `10^${x}`,
+    const before = round(up ? n + change : n - change, 2), land = round(before * Math.pow(10, tens), 3);
+    const power = round(x + tens, 3), unit = { "-1": 0.01, 0: 0.1, 1: 1 }[tens];
+    return { ask: `10^{${power}}`, value: Math.pow(10, power), unit, expr: `10^${power}`,
       formulas: ["$10^{a + d} = 10^a \\times 10^d$", "$10^d \\approx 1 + 2.3d$ for small $d$, because $\\ln 10 = 2.3$"],
       steps: [
+        ...(tens ? [step("Whole part", `10^{${power}} = 10^{${x}} ${tens > 0 ? "\\times" : "\\div"} 10`,
+          `$${power} = ${x} ${tens > 0 ? "+" : "-"} 1$, so put the 10 back at the end`)] : []),
         step("Nearest log", `\\log_{10} ${n} = ${log}`, how || "know this one by heart"),
         step("Gap", `${x} - ${log} = ${show(gap)}`, `so $10^{${x}} = ${n} \\times 10^{${show(gap)}}$`),
         step("Times 2.3", `2.3 \\times ${show(size)} ${is(two + three, extra)}`, `$2 \\times ${show(size)} = ${show(two)}$ and $0.3 \\times ${show(size)} = ${show(three)}$`),
         step("So", `10^{${show(gap)}} \\approx 1 ${sign} ${show(extra)}`),
         step("Multiply", `${n} \\times ${show(extra)} ${is(exact, change)}`,
           rest ? `$${whole} \\times ${show(extra)} = ${show(whole * extra)}$ and $0.${rest} \\times ${show(extra)} = ${show(0.1 * rest * extra)}$` : ""),
-        step(up ? "Add" : "Take off", `${n} ${sign} ${show(change)} = ${show(land)}`)],
+        step(up ? "Add" : "Take off", `${n} ${sign} ${show(change)} = ${show(before)}`),
+        ...(tens ? [step("Put back", `${show(before)} ${tens > 0 ? "\\times" : "\\div"} 10 = ${show(land)}`)] : [])],
+      land };
+  }
+
+  /* The other way round: the log of a number with two figures and some noughts. */
+  function takeLog(r) {
+    const lead = r.int(11, 99) / 10, k = r.int(1, 6), N = Math.round(lead * Math.pow(10, k)), natural = r.sign() < 0;
+    const [n, log, how] = [[1, 0, "the log of 1 is 0"], ...LOGS, [10, 1, "the log of 10 is 1"]].reduce((best, l) => Math.abs(lead / l[0] - 1) < Math.abs(lead / best[0] - 1) ? l : best);
+    const off = round(lead - n, 1), size = Math.abs(off), up = off > 0, sign = up ? "+" : "-";
+    const part = round(size / n, 3), exact = 0.43 * part, fix = round(exact, 3);
+    const ten = round(k + log + (up ? fix : -fix), 3), name = String(N).replace(/\B(?=(\d{3})+$)/g, "{,}");
+    const short = round(ten, 2), twice = round(2 * short, 3), third = round(0.3 * short, 3), land = natural ? round(twice + third, 2) : ten;
+    return { ask: `${natural ? "\\ln" : "\\log_{10}"} ${name}`, value: natural ? Math.log(N) : Math.log10(N), unit: natural ? 0.1 : 0.01,
+      expr: natural ? `ln(${N})` : `ln(${N})/ln(10)`,
+      formulas: ["$\\log(a \\times 10^k) = k + \\log a$", ...(off ? ["$\\log_{10}(1 + d) \\approx 0.43d$ for small $d$"] : []),
+        ...(natural ? ["$\\ln x = 2.3 \\log_{10} x$"] : [])],
+      steps: [
+        step("Size", `${N} = ${lead} \\times ${Math.pow(10, k)}`, `so the log is $${k} + \\log_{10} ${lead}$`, k),
+        step("Nearest log", `\\log_{10} ${n} = ${log}`, how || "know this one by heart", "+" + log),
+        ...(off ? [
+          step("Gap", `\\frac{${lead}}{${n}} = 1 ${sign} \\frac{${show(size)}}{${n}}`, `$${lead}$ is ${show(size)} ${up ? "above" : "below"} ${n}`),
+          step("Divide", `\\frac{${show(size)}}{${n}} \\approx ${show(part)}`),
+          step("Times 0.43", `0.43 \\times ${show(part)} ${is(exact, fix)}`, "", (up ? "+" : "-") + show(fix))] : []),
+        step("Together", `${k} + ${log}${off ? ` ${sign} ${show(fix)}` : ""} = ${show(ten)}`),
+        ...(natural ? [step("Times 2.3", `2.3 \\times ${show(short)} ${is(twice + third, land)}`,
+          `$2 \\times ${show(short)} = ${show(twice)}$ and $0.3 \\times ${show(short)} = ${show(third)}$`)] : [])],
       land };
   }
 
@@ -345,73 +411,169 @@ QGenerators.add((function () {
       formulas: [...(at ? ["$e^{a + d} = e^a \\times e^d$"] : []), "$e^d \\approx 1 + d + \\frac{d^2}{2}$ for small $d$"], steps, land };
   }
 
-  function squareRoot(r) {
-    const n = r.int(110, r.pick([999, 9500])), a = Math.round(Math.sqrt(n)), off = n - a * a, d = Math.abs(off), up = off > 0;
-    if (!off || n % 100 === 0) return null;
-    // One decimal place is wanted, so tenths are enough.
-    const sign = up ? "+" : "-", tenth = a / 5, t = Math.round(d / tenth), land = round(up ? a + t / 10 : a - t / 10, 1);
-    return { ask: `\\sqrt{${n}}`, value: Math.sqrt(n), unit: 0.1, expr: `sqrt(${n})`,
-      formulas: ["$\\sqrt{a^2 + d} \\approx a + \\frac{d}{2a}$"],
-      steps: [
-        ...square(a, "Nearest square"),
-        step("Gap", `${n} - ${a * a} = ${off}`),
-        step("Correction", `\\frac{${d}}{2 \\times ${a}} = \\frac{${d}}{${2 * a}}`, `${up ? "add" : "take off"} this, because ${a * a} is too ${up ? "small" : "big"}`),
-        t ? step("Tenths", `${show(tenth)} \\times ${t} = ${show(t * tenth)}`, `a tenth of ${2 * a} is ${show(tenth)}. ${show(t * tenth)} is the closest to ${d}`, (up ? "+" : "-") + show(t / 10))
-          : step("Tenths", "", `a tenth of ${2 * a} is ${show(tenth)}. ${d} is under half of that, so ignore it`, "+0"),
-        ...(t ? [step(up ? "Add" : "Take off", `${a} ${sign} ${show(t / 10)} = ${show(land)}`)] : [])],
-      land };
+  /* d / bottom in tenths, added to or taken off a: how a root is finished. */
+  function inTenths(a, d, bottom, up) {
+    const tenth = bottom / 10, t = Math.round(d / tenth), sign = up ? "+" : "-", land = round(up ? a + t / 10 : a - t / 10, 1);
+    return { land, steps: t ? [
+      step("Tenths", `${show(tenth)} \\times ${t} = ${show(t * tenth)}`, `a tenth of ${bottom} is ${show(tenth)}. ${show(t * tenth)} is the closest to ${d}`, (up ? "+" : "-") + show(t / 10)),
+      step(up ? "Add" : "Take off", `${a} ${sign} ${show(t / 10)} = ${show(land)}`)]
+      : [step("Tenths", "", `a tenth of ${bottom} is ${show(tenth)}. ${d} is under half of that, so ignore it`, "+0")] };
   }
 
-  /* p, and the largest power of it worth doing in your head */
-  const SMALL = [[0.6, 5], [0.65, 3], [0.7, 5], [0.75, 4], [0.8, 6], [0.85, 4], [0.9, 6], [0.92, 5], [0.95, 6]];
+  const ROOT = "$\\sqrt{a^2 + d} \\approx a + \\frac{d}{2a}$";
+
+  /* The square root of a whole number that is not a square, to 1 decimal place. */
+  function rootSteps(n) {
+    const a = Math.round(Math.sqrt(n)), off = n - a * a, d = Math.abs(off), up = off > 0;
+    if (!off) return null;
+    const end = inTenths(a, d, 2 * a, up);
+    return { land: end.land, steps: [
+      ...square(a, "Nearest square"),
+      step("Gap", `${n} - ${a * a} = ${off}`),
+      step("Correction", `\\frac{${d}}{2 \\times ${a}} = \\frac{${d}}{${2 * a}}`, `${up ? "add" : "take off"} this, because ${a * a} is too ${up ? "small" : "big"}`),
+      ...end.steps] };
+  }
+
+  function squareRoot(r) {
+    const n = r.int(110, r.pick([999, 9500])), root = rootSteps(n);
+    if (!root || n % 100 === 0) return null;
+    return { ask: `\\sqrt{${n}}`, value: Math.sqrt(n), unit: 0.1, expr: `sqrt(${n})`,
+      formulas: [ROOT], steps: root.steps, land: root.land };
+  }
+
+  function cubeRoot(r) {
+    const n = r.int(100, 2100), a = Math.round(Math.cbrt(n)), off = n - a * a * a, d = Math.abs(off), up = off > 0;
+    if (!off) return null;
+    const end = inTenths(a, d, 3 * a * a, up);
+    return { ask: `\\sqrt[3]{${n}}`, value: Math.cbrt(n), unit: 0.1, expr: `${n}^(1/3)`,
+      formulas: ["$\\sqrt[3]{a^3 + d} \\approx a + \\frac{d}{3a^2}$"],
+      steps: [
+        step("Nearest cube", `${a}^3 = ${a * a * a}`, a <= 10 ? "know the cubes up to 10 by heart" : `$${a}^2 = ${a * a}$, then times ${a}`),
+        step("Gap", `${n} - ${a * a * a} = ${off}`),
+        step("Correction", `\\frac{${d}}{3 \\times ${a * a}} = \\frac{${d}}{${3 * a * a}}`, `${up ? "add" : "take off"} this, because ${a * a * a} is too ${up ? "small" : "big"}`),
+        ...end.steps],
+      land: end.land };
+  }
+
+  /* p as a fraction; the variance n p (1 - p) is kept whole */
+  const CHANCES = [[1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [1, 6], [1, 8], [3, 8], [1, 10], [3, 10]];
+
+  function deviation(r) {
+    const [p, q] = r.pick(CHANCES), m = r.int(3, 140), n = m * q * q, odds = p * (q - p), v = m * odds;
+    if (n > 9000 || v < 20 || v > 2600) return null;
+    const root = rootSteps(v);
+    if (!root) return null;
+    return { ask: `\\sqrt{${n} \\times \\frac{${p}}{${q}} \\times \\frac{${q - p}}{${q}}}`, value: Math.sqrt(v), unit: 0.1, expr: `sqrt(${n}*${p}/${q}*${q - p}/${q})`,
+      formulas: ["the standard deviation of a count is $\\sqrt{np(1 - p)}$", ROOT],
+      steps: [
+        { part: "Find the variance" },
+        step("Fractions", `\\frac{${p}}{${q}} \\times \\frac{${q - p}}{${q}} = \\frac{${odds}}{${q * q}}`),
+        step("Divide", `\\frac{${n}}{${q * q}} = ${m}`),
+        ...(odds > 1 ? [multiply(odds < 10 ? byDigit(m, odds, 0)
+          : { sum: `${m} \\times ${odds} = ${v}`, note: productNote(m, odds) })] : []),
+        { part: `Square root of ${v}` }, ...root.steps],
+      land: root.land };
+  }
+
+  /* 1 − (what the steps came to), for the chance of at least one. */
+  function fromOne(m) {
+    const land = round(1 - m.land, 3);
+    return Object.assign(m, { ask: `1 - ${m.ask}`, value: 1 - m.value, expr: `1-${m.expr}`, land,
+      steps: [...m.steps, step("From 1", `1 - ${show(m.land)} = ${show(land)}`, "at least one, as 1 minus none")],
+      sense: "" });
+  }
 
   function smallPower(r) {
-    const [p, most] = r.pick(SMALL), n = r.int(3, most), x = round(1 - p, 2);
-    const ways = n * (n - 1) / 2, next = n * (n - 1) * (n - 2) / 6 * x * x * x;
-    const base = { ask: `${p}^${n}`, value: Math.pow(p, n), unit: 0.01, expr: `${p}^${n}`,
-      sense: `every multiplication by ${p} makes it smaller, so it is below ${p}` };
-
-    // Close enough to 1: three terms of the binomial expansion will do.
-    if (next < 0.006) {
-      const sq = round(x * x, 4), first = round(n * x, 2), second = round(ways * sq, 4), exact = 1 - first + second, land = round(exact, 3);
-      return Object.assign(base, { land,
-        formulas: ["$(1 - x)^n \\approx 1 - nx + \\frac{n(n-1)}{2}x^2$"],
-        steps: [
-          step("Rewrite", `${p} = 1 - ${show(x)}`, `so $x = ${show(x)}$ and $n = ${n}$`),
-          step("$nx$", `${n} \\times ${show(x)} = ${show(first)}`, "", "-" + show(first)),
-          step("$x^2$", `${show(x)}^2 = ${show(sq)}`),
-          step("$\\frac{n(n-1)}{2}$", `\\frac{${n} \\times ${n - 1}}{2} = ${ways}`),
-          step("Multiply", `${ways} \\times ${show(sq)} = ${show(second)}`, "", "+" + show(second)),
-          step("Together", `1 - ${show(first)} + ${show(second)} ${is(exact, land)}`)] });
-    }
-
-    // Otherwise multiply by p over and over, in whichever way is easiest for p.
-    const P = Math.round(100 * p), sq = round(p * p, 4);
-    let at = round(sq, 3);
-    const steps = [step(`$${p}^2$`, `${p}^2 ${is(sq, at)}`, P % 10 ? `$${P}^2$ is ${squareNote(P)}` : `$${P / 10}^2 = ${P * P / 100}$`, show(at))];
-    const ways2 = {
-      0.75: [y => [y, -y / 4], y => `times 0.75 is take off a quarter: $${show(y)} \\div 4 = ${show(y / 4)}$`],
-      0.9: [y => [y, -y / 10], () => `times 0.9 is take off a tenth`],
-      0.85: [y => [y, -y / 10, -y / 20], () => `times 0.85 is take off a tenth, then half as much again`],
-      0.65: [y => [y / 2, y / 10, y / 20], () => `times 0.65 is a half, a tenth, and half that tenth`],
-    }[p];
-    for (let k = 3; k <= n; k++) {
-      if (ways2) {
-        const bits = ways2[0](at), exact = bits.reduce((v, b) => v + b, 0), to = round(exact, 3);
-        steps.push(step(`$${p}^${k}$`, `${bits.map((b, i) => (i ? (b < 0 ? "- " : "+ ") : "") + show(Math.abs(b))).join(" ")} ${is(exact, to)}`, ways2[1](at), show(to)));
-        at = to;
-      } else {
-        const m = byDigit(at, P / 10, -1), to = round(m.value, 3);
-        steps.push(step(`$${p}^${k}$`, `${show(at)} \\times ${p} ${is(m.value, to)}`, m.note, show(to)));
-        at = to;
-      }
-    }
-    return Object.assign(base, { land: at, formulas: ["$p^n = p^{n-1} \\times p$"], steps });
+    const type = r.int(1, 5);
+    const m = type <= 2 ? powerNearOne(r) : type === 3 ? powerByHand(r) : powerOfFraction(r);
+    // Half the ones below 1 are asked as "at least one".
+    return m && (m.value < 1 && r.sign() < 0 ? fromOne(m) : m);
   }
 
-  const KINDS = [["two-digit ×", times], ["ratio near 1", nearOne], ["pairs over N", pairs], ["card fractions", cards],
-    ["awkward ÷", divide], ["× a constant", constant], ["undo a log", undoLog], ["power of e", powerOfE],
-    ["square root", squareRoot], ["small powers", smallPower]];
+  /* 0.96^8 and 1.03^7: three terms of the binomial expansion will do. */
+  function powerNearOne(r) {
+    const x = r.int(1, 15) / 100, n = r.int(3, 20), up = r.sign() > 0, sign = up ? "+" : "-", p = round(up ? 1 + x : 1 - x, 2);
+    const ways = n * (n - 1) / 2;
+    if (n * (n - 1) * (n - 2) / 6 * x * x * x > 0.006 || n * x < 0.05) return null;
+    const sq = round(x * x, 4), first = round(n * x, 2), second = round(ways * sq, 4);
+    const exact = (up ? 1 + first : 1 - first) + second, land = round(exact, 3);
+    return { ask: `${p}^{${n}}`, value: Math.pow(p, n), unit: 0.01, expr: `${p}^${n}`, land,
+      sense: up ? `it grows every time, so it is above ${p}` : `every multiplication by ${p} makes it smaller, so it is below ${p}`,
+      formulas: [`$(1 ${sign} x)^n \\approx 1 ${sign} nx + \\frac{n(n-1)}{2}x^2$`],
+      steps: [
+        step("Rewrite", `${p} = 1 ${sign} ${show(x)}`, `so $x = ${show(x)}$ and $n = ${n}$`),
+        step("$nx$", `${n} \\times ${show(x)} = ${show(first)}`, "", (up ? "+" : "-") + show(first)),
+        step("$x^2$", `${show(x)}^2 = ${show(sq)}`),
+        step("$\\frac{n(n-1)}{2}$", `\\frac{${n} \\times ${n - 1}}{2} = ${ways}`),
+        step("Multiply", `${ways} \\times ${show(sq)} = ${show(second)}`, "", "+" + show(second)),
+        step("Together", `1 ${sign} ${show(first)} + ${show(second)} ${is(exact, land)}`)] };
+  }
+
+  /* 0.65^4: multiply by p over and over, in whichever way is easiest for p. */
+  const TIMES = {
+    0.35: [y => [y / 4, y / 10], () => `times 0.35 is a quarter and a tenth`],
+    0.45: [y => [y / 2, -y / 20], () => `times 0.45 is a half, less a twentieth`],
+    0.55: [y => [y / 2, y / 20], () => `times 0.55 is a half and a twentieth`],
+    0.65: [y => [y / 2, y / 10, y / 20], () => `times 0.65 is a half, a tenth, and half that tenth`],
+    0.75: [y => [y, -y / 4], y => `times 0.75 is take off a quarter: $${show(y)} \\div 4 ${is(y / 4, y / 4)}$`],
+    0.85: [y => [y, -y / 10, -y / 20], () => `times 0.85 is take off a tenth, then half as much again`],
+    0.9: [y => [y, -y / 10], () => `times 0.9 is take off a tenth`],
+    0.95: [y => [y, -y / 20], () => `times 0.95 is take off half of a tenth`],
+  };
+
+  function powerByHand(r) {
+    const P = 5 * r.int(6, 19), p = P / 100, n = r.int(3, 7), value = Math.pow(p, n);
+    if (value < 0.04 || (P > 88 && n < 5) || P === 50) return null;
+    const sq = round(p * p, 4), ways = TIMES[p];
+    let at = round(sq, 3);
+    const steps = [step(`$${p}^2$`, `${p}^2 ${is(sq, at)}`, P % 10 ? `$${P}^2$ is ${squareNote(P)}` : `$${P / 10}^2 = ${P * P / 100}$`, show(at))];
+    for (let k = 3; k <= n; k++) {
+      let exact, sum, note;
+      if (ways) {
+        const bits = ways[0](at);
+        exact = bits.reduce((v, b) => v + b, 0);
+        sum = bits.map((b, i) => (i ? (b < 0 ? "- " : "+ ") : "") + show(Math.abs(b))).join(" ");
+        note = ways[1](at);
+      } else {
+        const m = byDigit(at, P / 10, -1);
+        exact = m.value; sum = `${show(at)} \\times ${p}`; note = m.note;
+      }
+      const to = round(exact, 3);
+      steps.push(step(`$${p}^${k}$`, `${sum} ${is(exact, to)}`, note, show(to)));
+      at = to;
+    }
+    return { ask: `${p}^{${n}}`, value, unit: 0.01, expr: `${p}^${n}`, land: at, steps,
+      formulas: ["$p^n = p^{n-1} \\times p$"], sense: `every multiplication by ${p} makes it smaller, so it is below ${p}` };
+  }
+
+  /* (5/6)^4: no six in four rolls. */
+  function powerOfFraction(r) {
+    const b = r.int(3, 13), a = r.int(1, b - 1), n = r.int(2, 6), top = Math.pow(a, n), bottom = Math.pow(b, n);
+    if (gcd(a, b) > 1 || bottom > 2200 || (n === 2 && b < 7) || top / bottom < 0.04 || top / bottom > 0.94) return null;
+    const climb = (x, tag) => {
+      const run = [x];
+      while (run.length < n) run.push(run[run.length - 1] * x);
+      return step(tag, `${x}^${n} = ${run[n - 1]}`, x > 1 && n > 2 ? `$${run.join("$, $")}$` : "");
+    };
+    const s = share(top, bottom);
+    return { ask: `\\left(\\frac{${a}}{${b}}\\right)^{${n}}`, value: top / bottom, unit: 0.01, expr: `(${a}/${b})^${n}`,
+      formulas: ["$\\left(\\frac{a}{b}\\right)^n = \\frac{a^n}{b^n}$"],
+      steps: [climb(a, "Top"), climb(b, "Bottom"), { part: `Divide ${top} by ${bottom}` }, ...s.steps],
+      land: s.value, sense: `every multiplication by the fraction makes it smaller` };
+  }
+
+  const KINDS = [["two-digit ×", times], ["ratio near 1", nearOne], ["pairs over N", pairs], ["draw two", cards],
+    ["add fractions", addFractions], ["awkward ÷", divide], ["× a constant", constant], ["undo a log", undoLog], ["take a log", takeLog],
+    ["power of e", powerOfE], ["square root", squareRoot], ["cube root", cubeRoot], ["std deviation", deviation], ["small powers", smallPower]];
+
+  /* A question to put in a paper: one whose shortcut really does land close
+     enough, with room to spare. */
+  function draw(build, r) {
+    for (;;) {
+      const m = build(r);
+      if (m && Math.abs(m.land - m.value) < 0.75 * m.unit) return m;
+    }
+  }
 
   /* ---- Making a paper ------------------------------------------------------------- */
 
@@ -432,22 +594,28 @@ QGenerators.add((function () {
     </div>`;
   }
 
-  function make(count, rand) {
+  /* `avoid` is a Set of check.expr from earlier papers. It is a strong wish and
+     not a rule: after a few hundred tries a repeat is better than a hang. */
+  function make(count, rand, avoid) {
     const r = tools(rand || Math.random), asked = new Set(), out = [];
-    // Deal the kinds round in turn from a random start, so any length is as
-    // even as it can be, then shuffle.
-    const start = r.int(0, KINDS.length - 1);
+    const mix = list => {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = r.int(0, i), t = list[i];
+        list[i] = list[j]; list[j] = t;
+      }
+      return list;
+    };
+    // Deal the kinds round in turn, in a new order each time, so any length is
+    // as even as it can be.
+    const kinds = mix(KINDS.slice());
     for (let i = 0; i < count; i++) {
-      const [name, build] = KINDS[(start + i) % KINDS.length];
-      let made = null;
-      while (!made || asked.has(made.ask)) made = build(r);
-      asked.add(made.ask);
+      const [name, build] = kinds[i % kinds.length];
+      let made = draw(build, r);
+      for (let tries = 0; asked.has(made.expr) || (avoid && avoid.has(made.expr) && tries < 400); tries++) made = draw(build, r);
+      asked.add(made.expr);
       out.push({ name, made });
     }
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = r.int(0, i), t = out[i];
-      out[i] = out[j]; out[j] = t;
-    }
+    mix(out);
     return out.map(({ name, made: m }, i) => {
       const d = { 1: 0, 0.1: 1, 0.01: 2 }[m.unit];
       const answer = Math.abs(m.value).toFixed(d);
@@ -463,5 +631,15 @@ QGenerators.add((function () {
     });
   }
 
-  return { id: "last-step", name: "Last steps of estimation questions", make };
+  /* How many different questions turn up for each kind in `tries` attempts. */
+  function audit(tries, rand) {
+    const r = tools(rand || Math.random);
+    return KINDS.map(([name, build]) => {
+      const seen = new Set();
+      for (let i = 0; i < tries; i++) seen.add(draw(build, r).expr);
+      return { name, distinct: seen.size };
+    });
+  }
+
+  return { id: "last-step", name: "Last steps of estimation questions", make, audit, remember: q => q.check.expr };
 })());

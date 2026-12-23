@@ -319,6 +319,8 @@ const QFormats = (function () {
       if (!Array.isArray(f[k]) || !f[k].length || f[k].some(c => typeof c !== "string" || !c))
         return k + " must be a non-empty array of category names";
     }
+    if (f.platform !== undefined && !(f.typed && f.platform === "hackerrank"))
+      return "platform can only be \"hackerrank\", on a typed format";
     if (f.generator !== undefined && (typeof f.generator !== "string" || !f.generator))
       return "generator must be the id of a question generator";
     if (f.mustAnswer && f.navigation !== "linear")
@@ -366,6 +368,10 @@ const QFormats = (function () {
              returns `count` question objects in the bank's own schema (id,
              category, question, options, answer, solution ...). `rand` is an
              optional () => [0,1) source so a paper can be reproduced.
+     remember(question)
+             optional. A short string that identifies the question. If present,
+             the ones asked lately are kept and passed to make() as a third
+             argument, a Set to steer clear of.
 
    A generator for a TYPED format (gen-finish.js) makes typed questions instead:
    numeric, shortAnswer and solution, with check = { expr } to work out again.
