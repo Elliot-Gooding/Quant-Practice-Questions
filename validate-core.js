@@ -790,6 +790,7 @@ const QValidate = (function () {
     if (!q) return false;
     if (Array.isArray(format.categories) && format.categories.indexOf(q.category) === -1) return false;
     if (Array.isArray(format.excludeCategories) && format.excludeCategories.indexOf(q.category) !== -1) return false;
+    if (format.maxTime && !(q.time <= format.maxTime)) return false;
     if (format.typed)
       return !Array.isArray(q.options) && !!q.numeric &&
         Number.isFinite(q.numeric.value) && q.numeric.unit > 0;

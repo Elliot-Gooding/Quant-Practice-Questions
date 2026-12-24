@@ -95,12 +95,13 @@ A question is eligible for a format when it has exactly `optionCount` options
 and an in-range `answer`. Where there are not enough, the start screen offers a
 shortened paper with the time scaled pro rata.
 
-Four more optional fields say where a paper's questions come from and how
+Five more optional fields say where a paper's questions come from and how
 strictly it is sat:
 
 ```js
 categories: ["sequences"],              // allow-list: draw only from these
 excludeCategories: ["sequences"],       // block-list: draw from anything else
+maxTime: 100,                           // leave out questions with a longer target time
 generator: "arithmetic-sprint",         // make the paper fresh each sitting;
                                         //   the bank is not used at all
 mustAnswer: true,                       // one at a time, no skipping, no going
@@ -142,6 +143,21 @@ typed format can name a `generator` too, as the last-step drill does.
 
 The Optiver and IMC formats that ship are **illustrative** — plausible numbers,
 not researched. Correct them before relying on them.
+
+## Mako
+
+**Mako aptitude test, harder** is 37 questions in 15 minutes, multiple choice, one
+at a time with no going back. The length, the rules and the topics follow a sitting
+in November 2026. The questions are harder than the real ones on purpose.
+
+| | questions | from |
+|---|---|---|
+| mental arithmetic, sequences, equations, cube nets | 8, 8, 7, 4 | `questions-mako.js` |
+| logic, probability, number theory, combinatorics | 3, 3, 2, 2 | the rest of the bank, target time 100 seconds or less |
+
+`questions-mako.js` holds three papers' worth, and questions you have not seen come
+first, so the first three sittings repeat none of it. Mako does not publish the mix
+of topics, the number of options (five here) or the marking (no penalty here).
 
 ## Flow Traders
 
@@ -513,13 +529,15 @@ view-interview.js    │ the mock interview, run inside the Test tab
 view-typed.js        │ a paper of typed answers, run inside the Test tab
 view-stats.js        │
 view-bank.js         ┘
-questions/           the bank, 779 questions, one file per kind:
+questions/           the bank, 860 questions, one file per kind:
                        questions.js                  130 probability, free response
                        questions-maven.js            61 five-option questions, Maven style
                        questions-quant-oa.js         123 more five-option questions across
                                                      probability, expected value, conditional
                                                      probability, logic, number sense,
                                                      counting and market making
+                       questions-mako.js             81 five-option questions for the Mako paper:
+                                                     arithmetic, equations, sequences, cube nets
                        questions-flow-arithmetic.js  127 mental-arithmetic techniques
                        questions-flow-sequences.js   48 worked number series
                        questions-wincent.js          120 free-response interview problems:
