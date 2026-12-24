@@ -1575,7 +1575,7 @@ QBank.add([
     source: "Maven OA",
     question: `A test has five answer options per question. A correct answer scores $+1$, a wrong answer
       $-1$, and a skipped question scores $0$. How many options must you be able to eliminate with certainty
-      before guessing becomes worthwhile?`,
+      before a guess stops costing you marks on average?`,
     hint: `Compute the expected value of a uniform guess among the remaining options, and find where it
       crosses zero.`,
     solution: `<p>If you can eliminate $k$ options, you guess uniformly among $5-k$, so</p>
@@ -1633,25 +1633,25 @@ QBank.add([
     ],
     answer: 1,
     source: "Maven OA",
-    question: `You quote a two-way market in size 1. A fraction $u$ of your counterparties are uninformed
-      (equally likely to buy or sell regardless of value), and the remaining $1-u$ are perfectly informed. On
-      an informed trade you lose an average of $L$; on an uninformed trade you earn half your spread, $s/2$.
-      Below what value of $u$ is there no spread that makes the business viable?`,
-    hint: `Write expected profit per trade as a function of $s$, remembering that widening the spread changes
-      both terms — but does it change them in the same direction?`,
-    solution: `<p>Expected profit per trade is</p>
-      $$E = u \\cdot \\frac{s}{2} - (1-u) L.$$
-      <p>Widening $s$ increases the first term without bound, so at first glance any $u > 0$ is viable. The
-      catch is that $L$ is not independent of $s$: an informed trader only lifts your offer when the true
-      value is beyond it, so a wider spread also means informed trades happen less often but are no less
-      adverse — and, critically, uninformed volume falls as $s$ widens.</p>
-      <p>Modelling uninformed arrivals as proportional to $1/s$, the first term becomes constant in $s$ and
-      the trade-off bites: viability then requires $u$ above a threshold determined by the ratio of
-      uninformed volume sensitivity to $L$.</p>
-      <p>The examinable point is qualitative and worth being able to state in an interview: <strong>you cannot
-      widen your way out of adverse selection</strong>, because the spread that protects you from informed
-      flow also drives away the uninformed flow you profit from. Real defences are inventory limits, quote
-      fading on signals, and size asymmetry.</p>`,
+    question: `You quote a two-way market in size 1, and you are losing money. A fraction $u$ of the customers
+      who ask for your price are uninformed and the rest are perfectly informed. An informed customer always
+      trades, and costs you $L$ on average. An uninformed customer who trades earns you half your spread,
+      $s/2$, but the wider you quote the fewer of them trade: at a spread of $s \\ge 1$, only a fraction
+      $1/s$ do. Can you get back into profit by widening?`,
+    hint: `Write your expected profit per customer as a function of $s$, counting the uninformed customers who
+      walk away as zero. What happens to $s$?`,
+    solution: `<p>An uninformed customer trades with probability $1/s$ and then pays you $s/2$, so expected profit
+      per customer is</p>
+      $$E = u \\cdot \\frac{1}{s} \\cdot \\frac{s}{2} - (1-u) L = \\frac{u}{2} - (1-u) L.$$
+      <p>The spread cancels. Each uninformed trade earns more as you widen, but you get proportionally fewer of
+      them, so if you lose money at one spread you lose it at <strong>every</strong> spread. You are viable only
+      when $u > \\frac{2L}{1+2L}$, which depends on both $u$ and $L$.</p>
+      <p>The tempting answer is that any $u > 0$ works if the spread is wide enough. That would be right if
+      uninformed customers did not care what they paid: the first term would then be $us/2$, which grows
+      without limit.</p>
+      <p>Holding $L$ fixed is a simplification. Really a wider quote puts off some informed traders too, which is
+      why market makers do widen when they suspect informed flow. The other defences are inventory limits,
+      moving the quote on signals, and quoting smaller size.</p>`,
   },
 
 ]);
