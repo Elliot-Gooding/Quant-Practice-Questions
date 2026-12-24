@@ -32,6 +32,7 @@
 <script src="gen-arithmetic.js"></script>
 <script src="gen-sequences.js"></script>
 <script src="gen-finish.js"></script>
+<script src="market.js"></script>
 <script src="questions/questions.js"></script>
 <script src="questions/questions-maven.js"></script>
 <script src="questions/questions-flow-arithmetic.js"></script>
@@ -49,6 +50,7 @@
 <script src="oa-screen.js"></script>
 <script src="view-typed.js"></script>
 <script src="view-test.js"></script>
+<script src="view-market.js"></script>
 <script src="view-stats.js"></script>
 <script src="view-bank.js"></script>
 
@@ -1593,6 +1595,104 @@ function syncTests() {
   QStore.reset();
 }
 
+/* The market-making game: the arithmetic against brute force, then the screens. */
+function marketTests() {
+  section("Market-making game");
+  const M = QMarket, near = (a, b) => Math.abs(a - b) < 1e-9;
+  const ok = (name, yes) => check(name, !!yes, true);
+  const click = id => document.querySelector(id).click();
+  check("eight unseen dice are worth 28", M.fair([]), 28);
+  check("a six turned over adds two and a half", M.fair([6]), 30.5);
+
+  // Belief, against adding up every way five hidden dice can fall.
+  const table = [2, 5, 4], turns = [
+    { quote: { bid: 27, ask: 30 }, fair: 28, held: 0, action: "buy" },
+    { quote: { bid: 28.5, ask: 31 }, fair: 28.5, held: -1, action: "pass" },
+    { quote: { bid: 29, ask: 31 }, fair: 28.5, held: -6, action: "pass" }];
+  let all = 0, mean = 0, high = 0;
+  const up = (x, c) => 1 / (1 + Math.exp((x - c) / 1.2)), share = 0.3;
+  for (let n = 0; n < 7776; n++) {
+    let t = 11, m = n;
+    for (let k = 0; k < 5; k++) { t += 1 + m % 6; m = Math.floor(m / 6); }
+    const a = (t > 30 ? share : 0) + (1 - share) * up(30, 28);
+    const b = (t <= 31 && t >= 28.5 ? share : 0) + (1 - share) * (up(28.5, 28.5) - up(31, 28.5));
+    // Short the limit: nobody can buy, so a would-be buyer walks away too.
+    const c = (t >= 29 ? share : 0) + (1 - share) * up(29, 28.5);
+    all += a * b * c; mean += a * b * c * t; if (t > 30) high += a * b * c;
+  }
+  const view = M.belief([share], table, turns);
+  ok("belief matches adding up all 7,776 ways the dice can fall", near(view.mean, mean / all));
+  ok("and so do its odds", near(view.odds.reduce((s, p, t) => s + (t > 30 ? p : 0), 0), high / all));
+  ok("with no trades it is the value on the dice", near(M.belief([0.5], [1, 6], []).mean, M.fair([1, 6])));
+  const after = action => M.belief([0.3], [], [{ quote: { bid: 27, ask: 29 }, fair: 28, held: 0, action }]).mean;
+  ok("a buyer raises it, a seller lowers it, a walk-away leaves it", after("buy") > 28.5 && after("sell") < 27.5 && near(after("pass"), 28));
+  ok("more insiders, more news", M.belief([0.5], [], turns.slice(0, 1)).mean > M.belief([0.1], [], turns.slice(0, 1)).mean);
+
+  check("a quote may not cross", M.wrong({ bid: 30, ask: 30 }), "Your ask must be above your bid.");
+  ok("or be too wide, or off the half-point grid", M.wrong({ bid: 26, ask: 29.5 }) && M.wrong({ bid: 26.2, ask: 28 }));
+  check("a good one passes", M.wrong({ bid: 26.5, ask: 29.5 }), "");
+
+  // Many games by computer: the books balance and the rules hold.
+  const rand = QApp.mulberry32(5);
+  let balance = true, honest = true, within = true, legal = true, reads = 0, ignores = 0;
+  for (let i = 0; i < 60; i++) {
+    const deal = M.deal(M.LEVELS[i % 4].id, rand), a = M.rival(deal, true), b = M.rival(deal, false);
+    reads += M.profit(a); ignores += M.profit(b);
+    for (const g of [a, b]) {
+      const r = M.review(g);
+      if (!near(r.split.insider.made + r.split.uninformed.made, M.profit(g))) balance = false;
+      if (g.turns.some(t => t.insider && M.made(g, t) > 0)) honest = false;
+      if (r.mostHeld > M.LIMIT) within = false;
+      if (g.turns.some(t => M.wrong(t.quote))) legal = false;
+    }
+  }
+  ok("profit from each kind of trader adds up to the whole", balance);
+  ok("no insider ever trades at a loss", honest);
+  ok("nobody goes past the limit", within);
+  ok("the computers' quotes are legal", legal);
+  ok("reading the trades beats looking at the dice alone", reads > ignores + 60);
+
+  // The screens
+  QStore.reset();
+  QApp.go("market", { force: true });
+  check("four markets to choose from", document.querySelectorAll("[name=market-level]").length, 4);
+  click("#market-start");
+  const text = id => document.querySelector(id).textContent;
+  check("the game opens around 28", [text("#market-bid"), text("#market-ask")], ["26.5", "29.5"]);
+  const press = (side, by) => document.querySelector(`[data-side="${side}"][data-by="${by}"]`).click();
+  press("ask", 0.5);
+  check("raising the ask past the widest pulls the bid up", [text("#market-bid"), text("#market-ask")], ["27.0", "30.0"]);
+  press("ask", -0.5);
+  check("lowering it leaves the bid alone", [text("#market-bid"), text("#market-ask")], ["27.0", "29.5"]);
+  for (let i = 0; i < 6; i++) press("bid", 0.5);
+  check("the bid pushes the ask rather than crossing it", [text("#market-bid"), text("#market-ask")], ["30.0", "30.5"]);
+  press("both", -2);
+  check("both move together", [text("#market-bid"), text("#market-ask")], ["28.0", "28.5"]);
+  const play = () => { for (let i = 0; i < M.TURNS; i++) { const b = document.querySelector("#market-quote"); if (b) b.click(); } };
+  click("#market-quote");
+  ok("nothing says who is an insider while you play", !/insider/i.test(document.querySelector("#view").textContent));
+  play();
+  ok("after the last trader you look back", !!document.querySelector("#market-chart"));
+  check("the game is recorded", QStore.games().length, 1);
+  const shown = QStore.games()[0];
+  click("#market-replay"); play();
+  check("the same deal again is not", QStore.games().length, 1);
+  click("#market-leave");
+  check("the finished game is listed", document.querySelectorAll("#view tbody tr").length, 1);
+
+  const saved = QStore.snapshot().text;
+  QStore.reset();
+  QStore.absorb(saved, { join: true });
+  check("games reach another device", QStore.games().map(g => g.id), [shown.id]);
+  QStore.absorb(saved);
+  check("once each", QStore.games().length, 1);
+  const copy = QStore.exportJSON();
+  QStore.reset();
+  QStore.importJSON(copy);
+  check("and are in an export", QStore.games().length, 1);
+  QStore.reset();
+}
+
 window.addEventListener("load", () => {
   try {
     storeTests();
@@ -1611,6 +1711,7 @@ window.addEventListener("load", () => {
     formatCheckTests();
     touchTests();
     hackerrankTests();
+    marketTests();
   } catch (e) {
     failures++;
     log.push("\nTHREW  " + (e && e.stack ? e.stack : e));

@@ -3,12 +3,13 @@
 A practice tool for quant trading interview questions. Static files, no build
 step, no dependencies. Open `index.html` in a browser — `file://` is fine.
 
-Four tabs:
+Five tabs:
 
 | | |
 |---|---|
 | **Practice** | one question at a time, at random, in order, or only what you got wrong |
 | **Test** | a timed mock paper under a firm's assessment format, typed or multiple choice, or a mock interview |
+| **Market** | a market-making game: quote a bid and an ask to traders who may know more than you |
 | **Stats** | what your history adds up to, a score trend for each paper, plus export/import/reset |
 | **Bank** | the health of the question bank and what still needs writing |
 
@@ -403,6 +404,41 @@ working is true. The Stats tab shows which kind is slowest. When
 40 seconds is comfortable, bring `secondsPerQuestion` down in `formats.js`, and
 `timeLimitSec` with it.
 
+## Market
+
+A game about adverse selection, the part of market making that a one-line
+question cannot show. Eight dice are hidden and you make a market in their
+total. Twenty-four traders come one at a time; before each, you name a bid and
+an ask. After every third trader a die is turned over.
+
+- **Insiders** have seen all the dice. They buy only if the total is above your
+  ask and sell only if it is below your bid, so every trade with one costs you.
+- **Uninformed traders** go by the value on the visible dice plus a random
+  opinion of their own. On average they pay you half your spread.
+
+You are not told which is which, so every trade is news: a buyer makes a high
+total more likely. Your ask can be at most 3 above your bid and you can hold at
+most 6, long or short. There are four markets, by how many traders are insiders.
+
+Afterwards the page shows who was an insider, what each kind of trader made or
+cost you, what the total was worth after each trade, and what two computer
+players made **on the same deal**: one learns from every trade by Bayes' rule,
+the other looks at the dice alone. Averages over 1,500 deals each:
+
+| market | insiders | learns from trades | dice alone |
+|---|---|---|---|
+| Quiet | 15% | +12.5 | +7.9 |
+| Mixed | 30% | +11.9 | +0.7 |
+| Sharp | 50% | +9.3 | −7.5 |
+| Not told | 10, 30 or 50% | +10.6 | +1.5 |
+
+One game varies by about 10 either way, so judge by the average under *Your
+games*. Playing the same deal again is not recorded, because you know the total.
+
+The rules are choices made for the game and are not fitted to any real market.
+`market.js` holds them and all the arithmetic, and touches no page elements;
+`view-market.js` draws it.
+
 ## Validating
 
 ```
@@ -440,6 +476,7 @@ The Bank tab runs the identical checks in the browser — both read
 | `f` | flag for review (test mode) |
 | `r` | review screen, or submit on a linear paper |
 | `b` | back to the paper from the review screen |
+| `↑` `↓` `Enter` | market game: move both prices by a half; quote |
 | `c` `a` | mock interview: ask for a clue / check my answer |
 | `y` `n` | mock interview: I had it / I did not |
 
@@ -475,7 +512,7 @@ code for your phone to scan.
   fine-grained token for that one repository with *Contents: read and write*;
   classic tokens are refused. It stays in the browser's `localStorage`, and is not
   in exports, the synced file or this code. Nothing is sent to a public repository.
-- **Merging.** Attempts and tests from every device are joined. *In order* carries
+- **Merging.** Attempts, tests and market games from every device are joined. *In order* carries
   on from wherever you moved last. Filters and other settings stay per device.
 - **Erase all progress** erases on every linked device. The repository keeps old
   versions, so a mistake can be undone from its commit history.
@@ -519,6 +556,7 @@ formats.js           the test formats
 gen-arithmetic.js    generator for the mental-arithmetic sprint paper
 gen-sequences.js     generator for the number-series paper
 gen-finish.js        generator for the last-step drill
+market.js            the market-making game: rules, odds and the computer players
 store.js             attempt history, stats, export/import
 validate-core.js     the validation rules, shared by the CLI and the Bank tab
 validate.js          node CLI over those rules
@@ -527,6 +565,7 @@ view-practice.js     ┐
 view-test.js         │ one file per tab; each registers itself with QApp
 view-interview.js    │ the mock interview, run inside the Test tab
 view-typed.js        │ a paper of typed answers, run inside the Test tab
+view-market.js       │ the market-making game
 view-stats.js        │
 view-bank.js         ┘
 questions/           the bank, 860 questions, one file per kind:
@@ -543,7 +582,7 @@ questions/           the bank, 860 questions, one file per kind:
                        questions-wincent.js          120 free-response interview problems:
                                                      60 opening problems, each with a follow-up
                        questions-five-rings.js       170 one-minute questions with typed answers
-tests.html           open it in a browser; it runs ~380 self checks and says
+tests.html           open it in a browser; it runs ~410 self checks and says
                      what failed. Uses a separate storage key, so it cannot
                      touch real practice history.
 ```

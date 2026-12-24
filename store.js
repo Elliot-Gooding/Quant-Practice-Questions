@@ -5,6 +5,7 @@
 
      attempts   one record per question attempted, in time order
      tests      one record per completed test paper
+     games      one record per finished market-making game
      cursors    where sequential practice had got to, per filter
      prefs      last-used mode and filters
      asked      what each generator has asked lately, so that it can avoid it
@@ -41,7 +42,7 @@ const QStore = (function () {
   const OUTCOMES = ["correct", "wrong", "skipped", "ungraded"];
 
   function blank() {
-    return { schema: SCHEMA, attempts: [], tests: [], cursors: {}, prefs: {}, asked: {},
+    return { schema: SCHEMA, attempts: [], tests: [], games: [], cursors: {}, prefs: {}, asked: {},
       cursorAt: {}, askedNew: {}, erased: { n: 0, at: 0 } };
   }
 
@@ -73,6 +74,7 @@ const QStore = (function () {
     const out = blank();
     if (Array.isArray(d.attempts)) out.attempts = d.attempts.filter(isAttempt);
     if (Array.isArray(d.tests)) out.tests = d.tests.filter(t => t && t.id);
+    if (Array.isArray(d.games)) out.games = d.games.filter(g => g && g.id && Number.isFinite(g.profit));
     if (d.cursors && typeof d.cursors === "object") out.cursors = d.cursors;
     if (d.prefs && typeof d.prefs === "object") out.prefs = d.prefs;
     if (d.cursorAt && typeof d.cursorAt === "object") out.cursorAt = d.cursorAt;
@@ -159,10 +161,21 @@ const QStore = (function () {
     return run;
   }
 
+  /* recordGame({ level, profit, reads, ignores, startedAt, endedAt })
+     One finished market-making game: what you made, and what the two computer
+     players made on the same deal. */
+  function recordGame(g) {
+    const rec = Object.assign({ id: newId() }, g);
+    data.games.push(rec);
+    save();
+    return rec;
+  }
+
   /* ---- Reading ------------------------------------------------------------ */
 
   function attempts() { return data.attempts; }
   function tests() { return data.tests; }
+  function games() { return data.games; }
 
   function attemptsFor(qid) {
     return data.attempts.filter(a => a.qid === qid);
@@ -332,6 +345,7 @@ const QStore = (function () {
       exportedAt: new Date().toISOString(),
       attempts: data.attempts,
       tests: data.tests,
+      games: data.games,
       cursors: data.cursors,
       prefs: data.prefs,
       asked: data.asked,
@@ -379,6 +393,7 @@ const QStore = (function () {
 
     const haveTests = new Set(data.tests.map(t => t.id));
     for (const t of clean.tests) if (!haveTests.has(t.id)) data.tests.push(t);
+    joinGames(clean.games);
 
     Object.assign(data.cursors, clean.cursors);
     for (const key of Object.keys(clean.cursors)) data.cursorAt[key] = Date.now();
@@ -390,6 +405,12 @@ const QStore = (function () {
     }
     save();
     return { ok: true, added, skipped, replaced: false };
+  }
+
+  function joinGames(list) {
+    const have = new Set(data.games.map(g => g.id));
+    for (const g of list) if (!have.has(g.id)) data.games.push(g);
+    data.games.sort(byTestTime);
   }
 
   /* ---- Several devices --------------------------------------------------------- */
@@ -408,6 +429,7 @@ const QStore = (function () {
         erased: { n: data.erased.n, at: data.erased.at },
         attempts: data.attempts.slice().sort(byTime).slice(-MAX_ATTEMPTS),
         tests: data.tests.slice().sort(byTestTime),
+        games: data.games.slice().sort(byTestTime),
         cursors: sorted(data.cursors),
         cursorAt: sorted(data.cursorAt),
         asked: sorted(data.asked),
@@ -425,7 +447,7 @@ const QStore = (function () {
     store();
   }
 
-  /* Take in another device's snapshot. Attempts and tests are joined. The place
+  /* Take in another device's snapshot. Attempts, tests and games are joined. The place
      reached in "in order" is whichever moved last. If one side has erased
      everything more recently, the other side's records from before that go too.
      Returns { ok, changed }; what does not parse is refused and changes nothing.
@@ -444,6 +466,7 @@ const QStore = (function () {
       const old = ahead > 0 ? data : theirs, since = (ahead > 0 ? theirs : data).erased;
       old.attempts = old.attempts.filter(a => a.ts > since.at);
       old.tests = old.tests.filter(t => testTime(t) > since.at);
+      old.games = old.games.filter(g => testTime(g) > since.at);
       for (const key of Object.keys(old.cursors))
         if (!(old.cursorAt[key] > since.at)) { delete old.cursors[key]; delete old.cursorAt[key]; }
       old.asked = {};
@@ -456,6 +479,7 @@ const QStore = (function () {
     const haveTests = new Set(data.tests.map(t => t.id));
     for (const t of theirs.tests) if (!haveTests.has(t.id)) data.tests.push(t);
     data.tests.sort(byTestTime);
+    joinGames(theirs.games);
 
     for (const key of Object.keys(theirs.cursors))
       if (data.cursors[key] === undefined || (theirs.cursorAt[key] || 0) > (data.cursorAt[key] || 0)) {
@@ -481,8 +505,8 @@ const QStore = (function () {
   }
 
   return {
-    recordAttempt, recordTest,
-    attempts, tests, attemptsFor, attemptedIds,
+    recordAttempt, recordTest, recordGame,
+    attempts, tests, games, attemptsFor, attemptedIds,
     questionStats, needsReview, reviewSet, overallStats,
     getCursor, setCursor, cursorKey,
     prefs, setPref,

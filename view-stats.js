@@ -590,10 +590,10 @@ QApp.register((function () {
     });
 
     root.querySelector("#reset").addEventListener("click", () => {
-      const n = QStore.attempts().length;
-      if (!n) { message("There is nothing stored to erase.", ""); return; }
+      const n = QStore.attempts().length, games = QStore.games().length;
+      if (!n && !games) { message("There is nothing stored to erase.", ""); return; }
       if (!window.confirm(
-        "Erase all " + n + " recorded attempts and every test result?\n\n" +
+        "Erase all " + n + " recorded attempts, every test result and every market-making game?\n\n" +
         (QSync.status().linked ? "This erases them on every device you have linked.\n\n" : "") +
         "This cannot be undone. Export first if you might want them back.")) return;
       QStore.reset();
