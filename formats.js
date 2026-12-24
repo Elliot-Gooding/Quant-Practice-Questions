@@ -20,11 +20,13 @@
                     the paper is drawn from all eligible questions at random.
      note           optional; shown on the start screen
 
-   Three more optional fields decide WHERE a paper's questions come from and
+   A few more optional fields decide WHERE a paper's questions come from and
    how strictly it is sat:
 
      categories     allow-list: draw only from these categories
      excludeCategories  block-list: draw from anything but these
+     maxTime        draw only questions whose target time is at most this many
+                    seconds. Keeps long problems out of a fast paper.
      generator      id of a generator (see gen-arithmetic.js). The paper is made
                     fresh every sitting and the bank is not used at all.
      mustAnswer     true — one question at a time, no skipping and no going
@@ -77,7 +79,7 @@ QFormats.add([
     // The Flow-style drill categories are 4-option today, so this is a guard
     // rather than a filter: it keeps a Maven paper a Maven paper if they ever
     // gain a fifth option.
-    excludeCategories: ["mental arithmetic", "sequences"],
+    excludeCategories: ["mental arithmetic", "sequences", "equations", "cube nets"],
 
     // categoryWeights deliberately omitted. 130 of the 191 questions in the
     // bank sit in the single category "probability", so weighting by category
@@ -145,6 +147,46 @@ QFormats.add([
       found a rule that fits every term. Pen and paper are allowed, a
       calculator is not. Easier series come first here; the real order is not
       published. Four options is an assumption; the host does not say.`,
+  },
+
+  /* ------------------------------------------------------------------------
+     MAKO — aptitude test. Researched December 2026.
+
+     From a sitting in November 2026, and matching what prep sites say:
+       - 37 multiple-choice questions in 15 minutes, one clock, no calculator.
+       - one at a time: an answer is locked once you move on.
+       - mental arithmetic, small integer equations, number sequences, quick
+         probability, logic and cube nets.
+
+     NOT published by Mako, so the choices here are judgements:
+       - no penalty for a wrong answer. Prep sites say so.
+       - five options a question. Prep sites disagree between four and five.
+       - the mix of topics, set by categoryWeights below.
+
+     Harder than the real test on purpose. The arithmetic, equations, sequences
+     and nets are in questions-mako.js, enough for three papers with none
+     repeated; maxTime lets in only the quicker of the bank's other questions.
+     --------------------------------------------------------------------- */
+
+  {
+    id: "mako-aptitude",
+    name: "Mako aptitude test, harder — 37 in 15",
+    questionCount: 37,
+    timeLimitSec: 15 * 60,
+    optionCount: 5,
+    marking: { correct: 1, incorrect: 0, skipped: 0 },
+    navigation: "linear",
+    mustAnswer: true,
+    allowFlagging: false,
+    maxTime: 100,
+    categoryWeights: {
+      "mental arithmetic": 8, "sequences": 8, "equations": 7, "cube nets": 4,
+      "logic": 3, "probability": 3, "number theory": 2, "combinatorics": 2,
+    },
+    note: `37 questions in 15 minutes, about 24 seconds each. Picking an option is final and
+      moves you on. A wrong answer costs nothing, so guess and move on once a question passes
+      40 seconds. No calculator. The length and rules follow the real test, but these questions
+      are harder on purpose, so expect a lower score here.`,
   },
 
   /* ------------------------------------------------------------------------
@@ -296,7 +338,7 @@ QFormats.add([
     allowFlagging: true,
     // Still unresearched, so still empty: without this the four-option Flow
     // drill questions would quietly fill it and make it look ready.
-    excludeCategories: ["mental arithmetic", "sequences"],
+    excludeCategories: ["mental arithmetic", "sequences", "equations", "cube nets"],
     note: `No penalty for a wrong answer, so never leave one blank. Illustrative
       numbers — check them against the real assessment.`,
   },
@@ -310,7 +352,7 @@ QFormats.add([
     marking: { correct: 1, incorrect: 0, skipped: 0 },
     navigation: "linear",
     allowFlagging: false,
-    excludeCategories: ["mental arithmetic", "sequences"],
+    excludeCategories: ["mental arithmetic", "sequences", "equations", "cube nets"],
     note: `Forward only — once you move on you cannot come back. Illustrative
       numbers — check them against the real assessment.`,
   },

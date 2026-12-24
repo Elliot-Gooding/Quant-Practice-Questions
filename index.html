@@ -162,6 +162,10 @@
   .sprint #qtext { font-size: 34px; text-align: center; padding: .75rem 0 .25rem; }
   .sprint .options { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   .sprint .options li { margin-top: 0; }
+  /* Cube nets: line drawings that take the colour of the text around them */
+  .net { display: block; max-width: 100%; margin: .6rem 0; fill: none; stroke: currentColor; stroke-width: 2; }
+  .net text { fill: currentColor; stroke: none; font-size: 18px; text-anchor: middle; dominant-baseline: central; }
+  .option .net { margin: 0; }
   .sprint .option { font-size: 22px; padding: .8rem .9rem; align-items: center; }
 
   /* Typed answers: the box in Practice, and the one-question-at-a-time paper */
@@ -683,6 +687,7 @@
 <script src="questions/questions-flow-arithmetic.js"></script>
 <script src="questions/questions-flow-sequences.js"></script>
 <script src="questions/questions-quant-oa.js"></script>
+<script src="questions/questions-mako.js"></script>
 <script src="questions/questions-wincent.js"></script>
 <script src="questions/questions-five-rings.js"></script>
 

@@ -37,6 +37,7 @@
 <script src="questions/questions-flow-arithmetic.js"></script>
 <script src="questions/questions-flow-sequences.js"></script>
 <script src="questions/questions-quant-oa.js"></script>
+<script src="questions/questions-mako.js"></script>
 <script src="questions/questions-wincent.js"></script>
 <script src="questions/questions-five-rings.js"></script>
 <script src="store.js"></script>
@@ -525,6 +526,45 @@ function clickOption(text) {
     .filter(b => b.querySelector(".text").textContent === text)[0];
   if (!button) throw new Error("no option reading " + text);
   button.click();
+}
+
+/* The Mako paper: drawn from the bank, answers final, quick questions only. */
+function makoTests() {
+  const fmt = QFormats.get("mako-aptitude"), pool = QBank.eligible(fmt);
+  const own = ["mental arithmetic", "sequences", "equations", "cube nets"];
+
+  check("maxTime keeps slow questions out",
+    [60, 61, undefined].map(time => QBank.isEligible(
+      { category: "logic", time, options: ["a", "b"], answer: 0 }, { optionCount: 2, maxTime: 60 })), [true, false, false]);
+  check("the bank holds three Mako papers of arithmetic, sequences, equations and nets",
+    own.every(c => pool.filter(q => q.category === c).length >= 3 * fmt.categoryWeights[c]), true);
+  check("Mako drill questions stay out of the Maven paper",
+    QBank.eligible(QFormats.get("maven-oa")).some(q => own.includes(q.category)), false);
+
+  const realConfirm = window.confirm;
+  window.confirm = () => true;
+  try {
+    QStore.reset();
+    const seen = [];
+    for (let sitting = 1; sitting <= 3; sitting++) {
+      QApp.go("test", { force: true });
+      const again = $("#again");
+      if (again) again.click();
+      $('[data-start="mako-aptitude"]').click();
+      for (let i = 0; i < fmt.questionCount; i++) $("#options .option").click();
+      const t = QStore.tests()[QStore.tests().length - 1];
+      const mix = {};
+      t.items.forEach(i => { const c = QBank.get(i.qid).category; mix[c] = (mix[c] || 0) + 1; });
+      check("Mako paper " + sitting + " follows the mix", Object.keys(fmt.categoryWeights).map(c => mix[c]),
+        Object.values(fmt.categoryWeights));
+      seen.push(...t.items.map(i => i.qid).filter(id => own.includes(QBank.get(id).category)));
+    }
+    check("three Mako papers repeat none of them", new Set(seen).size, 3 * own.reduce((n, c) => n + fmt.categoryWeights[c], 0));
+    $("#again").click();
+  } finally {
+    window.confirm = realConfirm;
+    QStore.reset();
+  }
 }
 
 /* An answer-is-final paper: the stub generator, then the real Flow format. */
@@ -1566,6 +1606,7 @@ window.addEventListener("load", () => {
     drillTests();
     drawTests();
     generatorTests();
+    makoTests();
     dashboardTests();
     formatCheckTests();
     touchTests();

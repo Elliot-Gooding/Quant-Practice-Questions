@@ -215,6 +215,8 @@ const QBank = (function () {
       return "category \"" + q.category + "\" is not one this format draws from";
     if (Array.isArray(format.excludeCategories) && format.excludeCategories.indexOf(q.category) !== -1)
       return "category \"" + q.category + "\" is excluded from this format";
+    if (format.maxTime && !(q.time <= format.maxTime))
+      return "target time is over " + format.maxTime + " seconds";
     if (format.typed) return isTyped(q) ? null : "no typed answer";
     if (!isMultipleChoice(q)) return "no options";
     if (q.options.length !== format.optionCount)
@@ -319,6 +321,7 @@ const QFormats = (function () {
       if (!Array.isArray(f[k]) || !f[k].length || f[k].some(c => typeof c !== "string" || !c))
         return k + " must be a non-empty array of category names";
     }
+    if (f.maxTime !== undefined && !(f.maxTime > 0)) return "maxTime must be a positive number of seconds";
     if (f.platform !== undefined && !(f.typed && f.platform === "hackerrank"))
       return "platform can only be \"hackerrank\", on a typed format";
     if (f.generator !== undefined && (typeof f.generator !== "string" || !f.generator))
